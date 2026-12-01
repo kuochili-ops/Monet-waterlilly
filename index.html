@@ -1467,15 +1467,30 @@
         // ============================================================================
         // 8. 場景與柔和印象派天光初始化 (零死黑陰影 + TV 60fps 優化)
         // ============================================================================
+        // 智慧電視偵測（Toshiba / Hisense VIDAA 的 Odin 瀏覽器、Tizen、webOS、Android TV 等）
+        const IS_TV = /VIDAA|Hisense|Odin|SmartTV|SMART-TV|Tizen|Web0S|webOS|HbbTV|NetCast|BRAVIA|AFT|Android TV|CrKey/i.test(navigator.userAgent)
+            || (window.innerWidth >= 1900 && !('ontouchstart' in window) && (window.devicePixelRatio || 1) <= 1.5 && /Linux/i.test(navigator.platform || ''));
+
         function getTargetPixelRatio() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
             const dpr = window.devicePixelRatio || 1;
             // 手機（高 DPR 小螢幕）在流暢模式下以 1.0 渲染：油畫後製本就柔化邊緣，肉眼幾乎無差
-            const isPhone = Math.min(window.innerWidth, window.innerHeight) < 820 && dpr >= 2;
+            const isPhone = Math.min(w, h) < 820 && dpr >= 2;
             const smoothCap = isPhone ? 1.0 : 1.25;
-            const cap = state.perfMode === 'smooth' ? Math.min(dpr, smoothCap) : Math.min(dpr, 1.85);
-            // 乘上自適應解析度係數（油畫筆觸本就柔和，略降解析度幾乎看不出差異）
+            let pr = state.perfMode === 'smooth' ? Math.min(dpr, smoothCap) : Math.min(dpr, 1.85);
+
+            // 總像素上限：電視等大螢幕的 GPU 是手機等級，卻要填滿 1080p / 4K 畫面
+            // 流暢模式下電視以約 1280×720 內部解析度渲染，再由瀏覽器放大到全螢幕
+            // （莫內筆觸本就柔和，放大後幾乎看不出差別，但 GPU 負擔降到約 1/2.25 ~ 1/9）
+            const maxPixels = state.perfMode === 'smooth'
+                ? (IS_TV ? 1280 * 720 : 1600 * 900)
+                : (IS_TV ? 1920 * 1080 : 2560 * 1440);
+            pr = Math.min(pr, Math.sqrt(maxPixels / Math.max(1, w * h)));
+
+            // 乘上自適應解析度係數
             const scale = (typeof perfMon !== 'undefined') ? perfMon.scale : 1.0;
-            return Math.max(0.6, cap * scale);
+            return Math.max(0.4, pr * scale);
         }
 
         function applyPixelRatio() {
