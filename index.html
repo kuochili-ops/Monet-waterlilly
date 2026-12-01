@@ -674,7 +674,7 @@
         }
 
         /**
-         * 莫內筆觸光影著色（注入 MeshStandardMaterial）：
+         * 莫內筆觸光影著色（注入 MeshLambertMaterial；不需要高光的油畫質感改用 Lambert，片段著色成本大幅降低）：
          *  - 光照量依筆觸雜訊量化成 3 階色塊 → 分色筆觸感，而非平滑 CG 漸層
          *  - 暗部不變黑，改以紫 / 藍紫調子塑形（莫內白花的紫色陰影）
          *  - 亮部散落天空藍反光筆點（水面天光映照）
@@ -743,7 +743,6 @@
             const geo = new THREE.PlaneGeometry(54, 54, 72, 72);
             geo.rotateX(-Math.PI / 2);
 
-            const padShadows = Array.from({ length: 18 }, () => new THREE.Vector4(999, 999, 0, 0));
 
             waterUniforms = {
                 uTime: { value: 0 },
@@ -754,7 +753,7 @@
                 uWaterBlush: { value: MONET_PALETTE.waterBlush },
                 uWaterShimmer: { value: MONET_PALETTE.waterShimmer },
                 uRipples: { value: state.ripples.map(r => new THREE.Vector4(r.x, r.z, r.time, r.amp)) },
-                uPadShadows: { value: padShadows }
+                uPadShadowTex: { value: null }
             };
 
             const vertexShader = `
@@ -793,7 +792,7 @@
                 uniform vec3 uWaterBlush;
                 uniform vec3 uWaterShimmer;
                 uniform vec4 uRipples[6];
-                uniform vec4 uPadShadows[18];
+                uniform sampler2D uPadShadowTex;
 
                 varying vec3 vWorldPos;
 
@@ -853,15 +852,10 @@
                     col = mix(col, willowCol, willow * 0.40);
 
                     // 蓮葉下方紫藍印象派水影（無死黑陰影）
-                    for (int i = 0; i < 18; i++) {
-                        vec4 pad = uPadShadows[i];
-                        if (pad.z > 0.05) {
-                            vec2 diff = (pos - (pad.xy + vec2(0.04, 0.14))) / vec2(pad.z * 1.08, pad.z * 0.76);
-                            float d = length(diff) + (n1.x * 0.20);
-                            float sh = smoothstep(1.12, 0.18, d) * pad.w;
-                            col = mix(col, vec3(0.39, 0.51, 0.69), sh * 0.42);
-                        }
-                    }
+                    // （效能：預先烘焙成貼圖，取代每像素 18 次迴圈；以筆觸法線微擾保留柔和不規則邊緣）
+                    vec2 shUv = (pos + 6.0) / 12.0 + n1.xy * 0.012;
+                    float padSh = texture2D(uPadShadowTex, shUv).r;
+                    col = mix(col, vec3(0.39, 0.51, 0.69), padSh);
 
                     // 點觸水波同心圓筆觸漣漪
                     for (int i = 0; i < 6; i++) {
@@ -1099,7 +1093,7 @@
         function getFlowerMaterials(flowerTex, sharedNormalMap, tint) {
             if (flowerMatCache.has(tint)) return flowerMatCache.get(tint);
 
-            const sepalMaterial = new THREE.MeshStandardMaterial({
+            const sepalMaterial = new THREE.MeshLambertMaterial({
                 map: flowerTex.sepal,
                 emissiveMap: flowerTex.sepal,
                 emissive: '#ffffff',
@@ -1107,14 +1101,13 @@
                 normalMap: sharedNormalMap,
                 normalScale: new THREE.Vector2(0.9, 0.9),
                 alphaTest: 0.5,
-                roughness: 0.9,
                 side: THREE.DoubleSide
             });
             applyMonetBrushShader(sepalMaterial, 'sepal', 0.31, 1.0, true);
 
             const texPetal = flowerTex.petal[tint] || flowerTex.petal.white;
             const petalMaterials = PETAL_LAYER_TONES.map((tone, idx) => {
-                const m = new THREE.MeshStandardMaterial({
+                const m = new THREE.MeshLambertMaterial({
                     map: texPetal,
                     emissiveMap: texPetal,
                     emissive: '#ffffff',
@@ -1123,14 +1116,13 @@
                     normalScale: new THREE.Vector2(0.9, 0.9),
                     color: tone,
                     alphaTest: 0.5,
-                    roughness: 0.82,
                     side: THREE.DoubleSide
                 });
                 applyMonetBrushShader(m, tint, idx * 1.7, 1.0, true);
                 return m;
             });
 
-            const receptacleMat = new THREE.MeshStandardMaterial({ color: '#6f8c5c', emissive: '#4b6340', emissiveIntensity: 0.4, roughness: 0.9 });
+            const receptacleMat = new THREE.MeshLambertMaterial({ color: '#6f8c5c', emissive: '#4b6340', emissiveIntensity: 0.4 });
 
             const out = { sepalMaterial, petalMaterials, receptacleMat };
             flowerMatCache.set(tint, out);
@@ -1206,14 +1198,13 @@
             const core = new THREE.Group();
             core.position.y = 0.045;
 
-            const coreMat = new THREE.MeshStandardMaterial({
+            const coreMat = new THREE.MeshLambertMaterial({
                 map: flowerTex.core,
                 emissiveMap: flowerTex.core,
                 emissive: '#ffffff',
                 emissiveIntensity: 0.65,
                 normalMap: sharedNormalMap,
-                normalScale: new THREE.Vector2(0.8, 0.8),
-                roughness: 0.75
+                normalScale: new THREE.Vector2(0.8, 0.8)
             });
             applyMonetBrushShader(coreMat, 'core', seed + 5.3, 0.8, false);
 
@@ -1306,6 +1297,38 @@
             }
         }
 
+        // 蓮葉紫藍水影一次烘焙成貼圖（覆蓋 x,z ∈ [-6, 6]）
+        function bakePadShadowTexture(pads) {
+            const S = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = S;
+            canvas.height = S;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, S, S);
+            pads.forEach(pd => {
+                const cx = ((pd.x + 0.04 + 6) / 12) * S;
+                const cy = (1 - (pd.z + 0.14 + 6) / 12) * S;
+                const rx = (pd.r * 1.08 * 1.12 / 12) * S;
+                const ry = (pd.r * 0.76 * 1.12 / 12) * S;
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.scale(rx, ry);
+                const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+                // 近似 smoothstep(1.12, 0.18, d) × 0.42
+                const steps = [[0, 1], [0.16, 1], [0.35, 0.86], [0.55, 0.5], [0.75, 0.15], [0.9, 0.03], [1, 0]];
+                steps.forEach(([t, v]) => g.addColorStop(t, `rgba(255,255,255,${(v * 0.42).toFixed(3)})`));
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(0, 0, 1, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+            return tex;
+        }
+
         function populateMonetPond(sharedNormalMap) {
             const texSage = createMonetLilyPadTexture('sage');
             const texMauve = createMonetLilyPadTexture('mauve');
@@ -1319,27 +1342,23 @@
                 core: createMonetPetalTexture('core', false)
             };
 
-            const matSage = new THREE.MeshStandardMaterial({
+            const matSage = new THREE.MeshLambertMaterial({
                 map: texSage,
                 normalMap: sharedNormalMap,
                 normalScale: new THREE.Vector2(0.8, 0.8),
                 emissive: '#586e54',
                 emissiveIntensity: 0.34,
-                transparent: true,
-                alphaTest: 0.08,
-                roughness: 0.78,
+                alphaTest: 0.35,
                 side: THREE.DoubleSide
             });
 
-            const matMauve = new THREE.MeshStandardMaterial({
+            const matMauve = new THREE.MeshLambertMaterial({
                 map: texMauve,
                 normalMap: sharedNormalMap,
                 normalScale: new THREE.Vector2(0.8, 0.8),
                 emissive: '#6e5c78',
                 emissiveIntensity: 0.34,
-                transparent: true,
-                alphaTest: 0.08,
-                roughness: 0.78,
+                alphaTest: 0.35,
                 side: THREE.DoubleSide
             });
 
@@ -1383,10 +1402,10 @@
                     wobble: 0
                 });
 
-                if (idx < 18) {
-                    waterUniforms.uPadShadows.value[idx].set(item.x, item.z, item.r, 1.0);
-                }
+
             });
+
+            waterUniforms.uPadShadowTex.value = bakePadShadowTexture(padLayouts);
 
             // 7 株睡蓮：白、粉、玫瑰紅（Latour-Marliac 雜交品種），花莖高低錯落
             // stem：花莖露出水面的高度（每株長短不一）；lean：花莖入水點相對花頭的偏移（自然斜伸）
@@ -1400,13 +1419,12 @@
                 { x: -3.25, z: -0.65, scale: 0.58, tint: 'rose',  stem: 0.12, lean: [ 0.07, -0.05], secShift: -0.6, hourShift: -0.08 }  // 遠景玫紅點彩（最矮）
             ];
 
-            const stemMaterial = new THREE.MeshStandardMaterial({
+            const stemMaterial = new THREE.MeshLambertMaterial({
                 color: '#6f8a58',
                 emissive: '#4f5e3c',
                 emissiveIntensity: 0.40,
                 normalMap: sharedNormalMap,
-                normalScale: new THREE.Vector2(0.5, 0.5),
-                roughness: 0.85
+                normalScale: new THREE.Vector2(0.5, 0.5)
             });
 
             flowerLayouts.forEach((f, idx) => {
@@ -1451,7 +1469,10 @@
         // ============================================================================
         function getTargetPixelRatio() {
             const dpr = window.devicePixelRatio || 1;
-            const cap = state.perfMode === 'smooth' ? Math.min(dpr, 1.25) : Math.min(dpr, 1.85);
+            // 手機（高 DPR 小螢幕）在流暢模式下以 1.0 渲染：油畫後製本就柔化邊緣，肉眼幾乎無差
+            const isPhone = Math.min(window.innerWidth, window.innerHeight) < 820 && dpr >= 2;
+            const smoothCap = isPhone ? 1.0 : 1.25;
+            const cap = state.perfMode === 'smooth' ? Math.min(dpr, smoothCap) : Math.min(dpr, 1.85);
             // 乘上自適應解析度係數（油畫筆觸本就柔和，略降解析度幾乎看不出差異）
             const scale = (typeof perfMon !== 'undefined') ? perfMon.scale : 1.0;
             return Math.max(0.6, cap * scale);
@@ -1470,9 +1491,7 @@
 
         function applyPerformanceMode(mode) {
             state.perfMode = mode;
-            perfMon.scale = 1.0;
-            perfMon.acc = 0;
-            perfMon.frames = 0;
+            Object.assign(perfMon, { scale: 1.0, acc: 0, frames: 0, warm: 1.0, slow: 0, fast: 0, ups: 0 });
             applyPixelRatio();
 
             document.querySelectorAll('.perf-btn').forEach(btn => {
@@ -1508,7 +1527,7 @@
             renderer.setPixelRatio(initPR);
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.toneMappingExposure = 1.06;
+            renderer.toneMappingExposure = 1.12; // Lambert 無高光，略提曝光維持原本亮度
             container.appendChild(renderer.domElement);
 
             controls = new OrbitControls(camera, renderer.domElement);
@@ -1549,6 +1568,9 @@
             painterlyPass.uniforms.uNormalMap.value = sharedImpastoNormal;
             painterlyPass.uniforms.uResolution.value.set(window.innerWidth * initPR, window.innerHeight * initPR);
             composer.addPass(painterlyPass);
+
+            // 預先編譯所有著色器，避免開場與第一次開花時的編譯頓挫
+            try { renderer.compile(scene, camera); } catch (e) { /* 舊瀏覽器忽略 */ }
         }
 
         // ============================================================================
@@ -1759,18 +1781,33 @@
             if (uiCache[key] !== text) { uiCache[key] = text; el.textContent = text; }
         }
 
-        // 自適應解析度：依實際幀時間自動升降像素比，維持流暢
-        const perfMon = { acc: 0, frames: 0, scale: 1.0 };
+        // 自適應解析度：只在持續偏慢時「降一次、穩住」，避免來回調整造成的重新配置頓挫
+        //  - 前 2 秒（著色器編譯、貼圖上傳）不計
+        //  - 每 3 秒評估一次；連續 2 次偏慢才降一級
+        //  - 回升需連續 4 次（12 秒）都很順，且最多回升 2 次，防止震盪
+        const perfMon = { acc: 0, frames: 0, scale: 1.0, warm: 2.0, slow: 0, fast: 0, ups: 0 };
         function adaptResolution(delta) {
+            if (perfMon.warm > 0) { perfMon.warm -= delta; return; }
             perfMon.acc += delta;
             perfMon.frames++;
-            if (perfMon.acc < 1.5) return;
+            if (perfMon.acc < 3.0) return;
             const avgMs = (perfMon.acc / perfMon.frames) * 1000;
             perfMon.acc = 0;
             perfMon.frames = 0;
+
+            if (avgMs > 19.5) { perfMon.slow++; perfMon.fast = 0; }
+            else if (avgMs < 15.0) { perfMon.fast++; perfMon.slow = 0; }
+            else { perfMon.slow = 0; perfMon.fast = 0; }
+
             let next = perfMon.scale;
-            if (avgMs > 21) next = Math.max(0.55, perfMon.scale - 0.12);       // 低於約 48fps → 降解析度
-            else if (avgMs < 15.5) next = Math.min(1.0, perfMon.scale + 0.06); // 穩定 60fps → 慢慢回升
+            if (perfMon.slow >= 2) {
+                next = Math.max(0.55, perfMon.scale - 0.15);
+                perfMon.slow = 0;
+            } else if (perfMon.fast >= 4 && perfMon.ups < 2 && perfMon.scale < 1.0) {
+                next = Math.min(1.0, perfMon.scale + 0.1);
+                perfMon.fast = 0;
+                perfMon.ups++;
+            }
             if (Math.abs(next - perfMon.scale) > 0.001) {
                 perfMon.scale = next;
                 applyPixelRatio();
@@ -1881,9 +1918,6 @@
                 pad.mesh.position.set(pad.baseX + dx, 0.01 + dy, pad.baseZ + dz);
                 pad.mesh.rotation.z = Math.sin(elapsed * 8.5) * pad.wobble * 0.10 + Math.sin(elapsed * 0.85 + pad.phase) * 0.010;
 
-                if (idx < 18) {
-                    waterUniforms.uPadShadows.value[idx].set(pad.mesh.position.x, pad.mesh.position.z, pad.radius, 1.0);
-                }
             });
 
             // 4. 更新每朵睡蓮的開闔狀態
