@@ -292,15 +292,14 @@
         // 2. 莫內《睡蓮》畫作色票與響應式多視角運鏡定義
         // ============================================================================
         const MONET_PALETTE = {
-            waterCornflower: new THREE.Color('#83a4cb'), // 清澈矢車菊藍
-            waterCerulean:   new THREE.Color('#6f91bc'), // 寧靜中調水藍
-            waterLavender:   new THREE.Color('#a394bd'), // 莫內標誌性薰衣草紫灰倒影
-            waterBlush:      new THREE.Color('#c4acc4'), // 淡粉紫微光
-            waterShimmer:    new THREE.Color('#dbe8f6'), // 柔和粉白波光
+            waterCornflower: new THREE.Color('#83a4cb'),
+            waterCerulean:   new THREE.Color('#6f91bc'),
+            waterLavender:   new THREE.Color('#a394bd'),
+            waterBlush:      new THREE.Color('#c4acc4'),
+            waterShimmer:    new THREE.Color('#dbe8f6'),
             fogColor:        new THREE.Color('#8aa9ce')
         };
 
-        // 4 組經典運鏡視角（首屏為「雙蓮綻放中近景」，清晰展現兩朵主角白蓮綻放，同時保留池塘開闊筆觸）
         const CAMERA_ANGLES = [
             {
                 name: '雙蓮綻放中近景',
@@ -329,10 +328,10 @@
         ];
 
         const state = {
-            timeMode: 'minute',       // 'minute' (60秒循環) | 'realtime' (現在時間同步)
-            minuteCycleElapsed: 2.0,  // 從 2.0s 啟動：花苞剛開始破萼舒展，第一眼即可看見花開動態
-            manualOpenness: null,     // null 為自動播放; 0.0~1.0 為手動檢視
-            perfMode: 'smooth',       // 'smooth' (TV 流暢優先) | 'standard'
+            timeMode: 'minute',
+            minuteCycleElapsed: 2.0,
+            manualOpenness: null,
+            perfMode: 'smooth',
             autoTour: true,
             camIndex: 0,
             camAngleTimer: 0,
@@ -353,16 +352,15 @@
         const camGoalPos = CAMERA_ANGLES[0].pos.clone();
         const camGoalTarget = CAMERA_ANGLES[0].target.clone();
 
-        // 直式手機螢幕自動拉遠視距係數，防止直屏裁切兩側主角花朵
         function getAspectDistanceMultiplier() {
             const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-            if (aspect < 0.72) return 1.56;      // 直式手機 (iPhone 等)
-            if (aspect < 1.10) return 1.26;      // 平板直式或近似方形
-            return 1.0;                          // 16:9 智慧電視 / 桌面橫式
+            if (aspect < 0.72) return 1.56;
+            if (aspect < 1.10) return 1.26;
+            return 1.0;
         }
 
         // ============================================================================
-        // 3. 睡蓮一日開闔曲線 (參考縮時影片：06:30~11:00 綻放、11:00~14:00 盛開、14:00~16:30 闔起)
+        // 3. 睡蓮一日開闔曲線
         // ============================================================================
         function smoothstep(edge0, edge1, x) {
             const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -387,7 +385,7 @@
         }
 
         // ============================================================================
-        // 4. 離線預烘焙莫內油畫筆觸貼圖與法線貼圖 (60fps 零卡頓核心)
+        // 4. 離線預烘焙莫內油畫筆觸貼圖與法線貼圖
         // ============================================================================
         function heightCanvasToNormalTexture(heightCanvas, strength = 1.6) {
             const w = heightCanvas.width;
@@ -442,14 +440,12 @@
             ctx.fillStyle = '#808080';
             ctx.fillRect(0, 0, size, size);
 
-            // 細膩亞麻畫布織紋
             ctx.fillStyle = 'rgba(210, 210, 210, 0.12)';
             for (let i = 0; i < size; i += 4) {
                 ctx.fillRect(i, 0, 1.5, size);
                 ctx.fillRect(0, i, size, 1.5);
             }
 
-            // 莫內水平交錯厚塗油畫筆觸肌理
             for (let i = 0; i < 750; i++) {
                 const x = Math.random() * size;
                 const y = Math.random() * size;
@@ -478,7 +474,6 @@
             return heightCanvasToNormalTexture(canvas, 1.6);
         }
 
-        // 莫內《睡蓮》浮葉筆觸貼圖（鼠尾草綠與薰衣草粉暈染，外緣筆觸羽化融入水面）
         function createMonetLilyPadTexture(variant = 'mauve') {
             const size = 256;
             const canvas = document.createElement('canvas');
@@ -556,8 +551,6 @@
             return new THREE.CanvasTexture(canvas);
         }
 
-        // 睡蓮花瓣油畫筆觸貼圖（純淨乳白、基部暖鵝黃、花尖淡粉白暈）
-        // ---- 莫內花朵筆觸調色盤 (cadmium yellow / rose madder / cobalt / vermilion / silver-white) ----
         const MONET_FLOWER_PALETTES = {
             white: {
                 grad: ['#efd277', '#fbf4e0', '#ffffff', '#f3e4f0'],
@@ -587,20 +580,16 @@
         };
 
         /**
-         * 莫內式花瓣筆觸貼圖：
-         *  - 沿花瓣長向的並置分色短筆觸（白 / 奶油 / 薰衣草 / 天藍 / 粉）
-         *  - 基部鎘黃、花尖帶紫粉
-         *  - 邊緣以筆觸遮罩切出不規則的「筆刷收尾」輪廓，而非平滑 CG 邊線
+         * 莫內式花瓣與花萼筆觸貼圖（高解析度平滑輪廓，消除邊緣鋸齒感）
          */
         function createMonetPetalTexture(key = 'white', raggedEdge = true) {
             const pal = MONET_FLOWER_PALETTES[key];
-            const size = 256;
+            const size = 512;
             const canvas = document.createElement('canvas');
             canvas.width = size;
             canvas.height = size;
             const ctx = canvas.getContext('2d');
 
-            // 底色：canvas 下方 = 花瓣基部 (v=0)，上方 = 花尖 (v=1)
             const grad = ctx.createLinearGradient(0, size, 0, 0);
             grad.addColorStop(0.00, pal.grad[0]);
             grad.addColorStop(0.24, pal.grad[1]);
@@ -609,16 +598,15 @@
             ctx.fillStyle = grad;
             ctx.fillRect(0, 0, size, size);
 
-            // 沿長向的厚塗短筆觸（略帶斜角、色彩並置不混合）
-            for (let i = 0; i < 520; i++) {
+            for (let i = 0; i < 640; i++) {
                 const x = Math.random() * size;
                 const y = Math.random() * size;
-                const len = 14 + Math.random() * 30;
-                const wid = 3 + Math.random() * 5;
+                const len = 28 + Math.random() * 60;
+                const wid = 6 + Math.random() * 10;
                 ctx.save();
                 ctx.translate(x, y);
-                ctx.rotate((x / size - 0.5) * 0.5 + (Math.random() - 0.5) * 0.35);
-                ctx.globalAlpha = 0.35 + Math.random() * 0.45;
+                ctx.rotate((x / size - 0.5) * 0.45 + (Math.random() - 0.5) * 0.30);
+                ctx.globalAlpha = 0.32 + Math.random() * 0.42;
                 ctx.fillStyle = pal.strokes[Math.floor(Math.random() * pal.strokes.length)];
                 ctx.beginPath();
                 ctx.ellipse(0, 0, wid * 0.5, len * 0.5, 0, 0, Math.PI * 2);
@@ -626,56 +614,59 @@
                 ctx.restore();
             }
 
-            // 花瓣中肋的淡紫陰影筆觸（莫內以紫色調塑造白花體積）
             ctx.fillStyle = pal.shadow;
-            for (let i = 0; key !== 'core' && i < 46; i++) {
+            for (let i = 0; key !== 'core' && i < 52; i++) {
                 const y = Math.random() * size;
-                ctx.globalAlpha = 0.06 + Math.random() * 0.12;
+                ctx.globalAlpha = 0.05 + Math.random() * 0.10;
                 ctx.save();
-                ctx.translate(size * 0.5 + (Math.random() - 0.5) * size * 0.28, y);
-                ctx.rotate((Math.random() - 0.5) * 0.3);
+                ctx.translate(size * 0.5 + (Math.random() - 0.5) * size * 0.26, y);
+                ctx.rotate((Math.random() - 0.5) * 0.26);
                 ctx.beginPath();
-                ctx.ellipse(0, 0, 3 + Math.random() * 5, 9 + Math.random() * 16, 0, 0, Math.PI * 2);
+                ctx.ellipse(0, 0, 6 + Math.random() * 10, 18 + Math.random() * 32, 0, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.restore();
             }
 
-            // 基部鎘黃暖光點（僅花瓣）
-            ctx.globalAlpha = 0.5;
+            ctx.globalAlpha = 0.48;
             const isPetal = key === 'white' || key === 'pink' || key === 'rose';
-            for (let i = 0; isPetal && i < 50; i++) {
+            for (let i = 0; isPetal && i < 60; i++) {
                 ctx.fillStyle = Math.random() < 0.5 ? '#ffd65a' : '#f6c046';
-                ctx.fillRect(Math.random() * size, size * (0.86 + Math.random() * 0.14), 4 + Math.random() * 5, 6 + Math.random() * 8);
+                ctx.fillRect(Math.random() * size, size * (0.86 + Math.random() * 0.14), 8 + Math.random() * 10, 12 + Math.random() * 16);
             }
             ctx.globalAlpha = 1;
 
             if (raggedEdge) {
-                // 筆觸遮罩：每一段用水平長筆觸拼出花瓣面，兩側與尖端留下不規則的筆刷收尾
                 const mask = document.createElement('canvas');
                 mask.width = size;
                 mask.height = size;
                 const mctx = mask.getContext('2d');
                 mctx.fillStyle = '#fff';
-                // 平滑起伏的筆刷輪廓：低頻正弦疊加（像一筆帶過的油彩邊），不再有逐行鋸齒
-                const ph1 = Math.random() * 6.28, ph2 = Math.random() * 6.28, ph3 = Math.random() * 6.28;
+
+                // 採用低頻平滑曲線控制兩側與花尖，避免高頻折線造成鋸齒
+                const ph1 = Math.random() * 6.28;
+                const ph2 = Math.random() * 6.28;
                 const edgeAt = (y, side) => {
                     const t = y / size;
-                    const wave = Math.sin(t * 7.0 + ph1 + side * 1.7) * 2.6 + Math.sin(t * 15.0 + ph2 + side) * 1.2;
-                    const tip = t < 0.12 ? Math.pow((0.12 - t) / 0.12, 1.6) * size * 0.30 : 0;
-                    return size * 0.06 + wave + tip;
+                    const gentleWave = Math.sin(t * 4.5 + ph1 + side * 1.4) * 3.5 + Math.sin(t * 9.0 + ph2 + side) * 1.4;
+                    const tipTaper = t < 0.14 ? Math.pow((0.14 - t) / 0.14, 1.75) * size * 0.28 : 0;
+                    return size * 0.075 + gentleWave + tipTaper;
                 };
+
                 mctx.beginPath();
-                const top = size * 0.03;
+                const top = size * 0.035;
                 mctx.moveTo(edgeAt(size, 0), size);
-                for (let y = size; y >= top; y -= 4) mctx.lineTo(edgeAt(y, 0), y);
-                // 花尖：柔和圓弧收尾
-                mctx.quadraticCurveTo(size * 0.5, top - size * 0.02 + Math.sin(ph3) * 2, size - edgeAt(top, 1), top);
-                for (let y = top; y <= size; y += 4) mctx.lineTo(size - edgeAt(y, 1), y);
+                for (let y = size; y >= top; y -= 2) {
+                    mctx.lineTo(edgeAt(y, 0), y);
+                }
+                mctx.quadraticCurveTo(size * 0.5, top - size * 0.015, size - edgeAt(top, 1), top);
+                for (let y = top; y <= size; y += 2) {
+                    mctx.lineTo(size - edgeAt(y, 1), y);
+                }
                 mctx.closePath();
                 mctx.fill();
+
                 ctx.globalCompositeOperation = 'destination-in';
-                // 遮罩輕微模糊 → 邊緣是平滑的透明度漸層，而非一刀切的鋸齒
-                ctx.filter = 'blur(1.6px)';
+                ctx.filter = 'blur(3.4px)';
                 ctx.drawImage(mask, 0, 0);
                 ctx.filter = 'none';
                 ctx.globalCompositeOperation = 'source-over';
@@ -685,10 +676,7 @@
         }
 
         /**
-         * 莫內筆觸光影著色（注入 MeshLambertMaterial；不需要高光的油畫質感改用 Lambert，片段著色成本大幅降低）：
-         *  - 光照量依筆觸雜訊量化成 3 階色塊 → 分色筆觸感，而非平滑 CG 漸層
-         *  - 暗部不變黑，改以紫 / 藍紫調子塑形（莫內白花的紫色陰影）
-         *  - 亮部散落天空藍反光筆點（水面天光映照）
+         * 莫內筆觸光影著色（平滑抗鋸齒邊緣 + 紫藍陰影與天光點彩）
          */
         function applyMonetBrushShader(mat, paletteKey, seed, strength = 1.0, petalMorph = false) {
             const pal = MONET_FLOWER_PALETTES[paletteKey];
@@ -699,7 +687,6 @@
                 shader.uniforms.uPaint = { value: strength };
 
                 if (petalMorph) {
-                    // GPU 端花苞形 ↔ 盛開形插值（每片花瓣的 aMorph 為逐實例屬性）
                     shader.vertexShader = shader.vertexShader
                         .replace('#include <common>', `#include <common>
                             attribute vec3 openPos;
@@ -723,9 +710,9 @@
                                        mix(mbHash(i + vec2(0.0, 1.0)), mbHash(i + vec2(1.0, 1.0)), u.x), u.y);
                         }`)
                     .replace('#include <alphatest_fragment>', `
-                        // 邊緣抗鋸齒：以螢幕空間導數把透明度收斂成約 1.5 像素寬的平滑過渡
-                        // （不論渲染解析度高低，花瓣輪廓都柔順，不會出現階梯狀鋸齒）
-                        diffuseColor.a = clamp((diffuseColor.a - 0.5) / max(fwidth(diffuseColor.a) * 1.5, 1e-4) + 0.5, 0.0, 1.0);
+                        // 保留原始柔和透明邊界，僅在極低 alpha 處做平滑抗鋸齒淡出
+                        float aaWidth = max(fwidth(diffuseColor.a) * 1.15, 0.015);
+                        diffuseColor.a *= smoothstep(0.01, 0.01 + aaWidth, diffuseColor.a);
                         #include <alphatest_fragment>`)
                     .replace('#include <opaque_fragment>', `
                         {
@@ -737,28 +724,27 @@
                             float sN2 = mbNoise(vMapUv * vec2(12.0, 36.0) - uSeed * 1.37);
 
                             float q = floor(lightAmt * 3.0 + sN * 0.85) / 3.0;
-                            float lit = mix(lightAmt, q, 0.6);
+                            float lit = mix(lightAmt, q, 0.55);
                             float shadowAmt = smoothstep(0.92, 0.32, lit);
 
                             vec3 painted = outgoingLight;
-                            painted = mix(painted, uShadowTint * (0.82 + 0.36 * sN), shadowAmt * 0.55 * uPaint);
-                            painted *= 1.0 + (lit - lightAmt) * 0.16 * uPaint;
+                            painted = mix(painted, uShadowTint * (0.82 + 0.36 * sN), shadowAmt * 0.52 * uPaint);
+                            painted *= 1.0 + (lit - lightAmt) * 0.14 * uPaint;
                             float dab = smoothstep(0.66, 0.86, sN2) * (1.0 - shadowAmt);
-                            painted = mix(painted, uDabTint, dab * 0.24 * uPaint);
+                            painted = mix(painted, uDabTint, dab * 0.22 * uPaint);
                             outgoingLight = painted;
                         }
                         #include <opaque_fragment>`);
             };
-            mat.customProgramCacheKey = () => petalMorph ? 'monet-brush-petal' : 'monet-brush';
+            mat.customProgramCacheKey = () => petalMorph ? 'monet-brush-petal-v2' : 'monet-brush-v2';
         }
 
         // ============================================================================
-        // 5. 莫內油畫水面著色器 (並置分色短筆觸 + 蓮葉紫藍水影)
+        // 5. 莫內油畫水面著色器
         // ============================================================================
         function createMonetWaterSurface(sharedNormalMap) {
             const geo = new THREE.PlaneGeometry(54, 54, 72, 72);
             geo.rotateX(-Math.PI / 2);
-
 
             waterUniforms = {
                 uTime: { value: 0 },
@@ -857,8 +843,6 @@
                     float shimMask = smoothstep(0.64, 0.90, hStroke * 0.65 + softDab * 0.35);
                     col = mix(col, uWaterShimmer, shimMask * 0.42);
 
-                    // 垂柳倒影（莫內以薄塗表現、與厚塗花葉形成對比）：
-                    // 池塘後方縱向垂落的墨綠 / 紫灰長筆觸，隨水面極緩慢晃動
                     float willowBand = smoothstep(1.8, -3.8, pos.y);
                     float wsway = sin(pos.y * 0.9 + uTime * 0.25) * 0.06;
                     float wStrand = noise(vec2((pos.x + wsway) * 2.6, pos.y * 0.38 - uTime * 0.015));
@@ -867,13 +851,10 @@
                     vec3 willowCol = mix(vec3(0.40, 0.52, 0.47), vec3(0.46, 0.44, 0.60), noise(pos * 0.7));
                     col = mix(col, willowCol, willow * 0.40);
 
-                    // 蓮葉下方紫藍印象派水影（無死黑陰影）
-                    // （效能：預先烘焙成貼圖，取代每像素 18 次迴圈；以筆觸法線微擾保留柔和不規則邊緣）
                     vec2 shUv = (pos + 6.0) / 12.0 + n1.xy * 0.012;
                     float padSh = texture2D(uPadShadowTex, shUv).r;
                     col = mix(col, vec3(0.39, 0.51, 0.69), padSh);
 
-                    // 點觸水波同心圓筆觸漣漪
                     for (int i = 0; i < 6; i++) {
                         vec4 rip = uRipples[i];
                         float age = uTime - rip.z;
@@ -900,7 +881,7 @@
         }
 
         // ============================================================================
-        // 6. 輕量級單通道畫布後製著色器 (亞麻畫布肌理與油彩邊緣融合)
+        // 6. 輕量級單通道畫布後製著色器
         // ============================================================================
         const FastImpressionistShader = {
             uniforms: {
@@ -933,8 +914,6 @@
                     vec3 colB = texture2D(tDiffuse, clamp(vUv - uvJitter * 0.65, 0.001, 0.999)).rgb;
                     vec3 col = mix(colA, colB, 0.44);
 
-                    // 輕量邊緣柔化（FXAA-lite）：只在高對比邊緣與四鄰取平均，
-                    // 消除幾何輪廓的階梯，同時保留畫面其他區域的筆觸清晰度
                     vec2 px = 1.0 / uResolution;
                     vec3 cN = texture2D(tDiffuse, clamp(vUv + vec2(0.0, px.y), 0.001, 0.999)).rgb;
                     vec3 cS = texture2D(tDiffuse, clamp(vUv - vec2(0.0, px.y), 0.001, 0.999)).rgb;
@@ -945,9 +924,9 @@
                     float lN = dot(cN, lw), lS = dot(cS, lw), lE = dot(cE, lw), lW = dot(cW, lw);
                     float lMax = max(lC, max(max(lN, lS), max(lE, lW)));
                     float lMin = min(lC, min(min(lN, lS), min(lE, lW)));
-                    float edge = smoothstep(0.05, 0.20, lMax - lMin);
+                    float edge = smoothstep(0.04, 0.22, lMax - lMin);
                     vec3 avg = (cN + cS + cE + cW) * 0.25;
-                    col = mix(col, mix(col, avg, 0.65), edge);
+                    col = mix(col, mix(col, avg, 0.72), edge);
 
                     float impastoHighlight = (brushN.x * 0.5 + brushN.y * 0.7 + weaveN.x * 0.3);
                     col += vec3(impastoHighlight * 0.018);
@@ -958,7 +937,7 @@
         };
 
         // ============================================================================
-        // 7. 精緻自然比例的 3D 睡蓮幾何與「圓潤水滴花苞 -> 層層綻放 -> 優雅闔起」變形系統
+        // 7. 精緻自然比例的 3D 睡蓮幾何與開闔變形系統
         // ============================================================================
         function createSereneLilyPad(radius, material) {
             const radialSegs = 32;
@@ -1003,19 +982,9 @@
             return new THREE.Mesh(geo, material);
         }
 
-        /**
-         * 建立正確內凹向花心包覆的睡蓮花瓣幾何體（花心在 -Z 側，外側在 +Z 側）
-         * 閉合時頂端平滑收攏成圓潤水滴形花苞；開花時逐層向外平展，碗狀內凹托住金黃花蕊。
-         */
-        /**
-         * 花瓣雙形態幾何（Morph Target）：
-         *  - 基本形 = 花苞形：花瓣沿圓柱包覆花心，中段外鼓、尖端收攏於軸心 → 圓潤尖頂水滴花苞
-         *  - 變形目標 = 盛開形：花瓣舒展成細長星形，船形內凹、尖端微微上翹
-         * 開花時「先鬆開尖端、再向外傾倒」，與縮時攝影中的真實睡蓮一致。
-         */
         function createBloomPetalGeometry(length, width, rOff, bulge, curl) {
-            const segW = 8;
-            const segL = 14;
+            const segW = 12;
+            const segL = 18;
             const budPos = [];
             const openPos = [];
             const uvs = [];
@@ -1023,15 +992,12 @@
 
             for (let l = 0; l <= segL; l++) {
                 const v = l / segL;
-                // 細長尖瓣輪廓（星形熱帶睡蓮花瓣）
                 const profile = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(v, 0.62))), 0.85);
                 const halfW = width * 0.5 * profile;
 
-                // 花苞：繞花心的半徑（基部小、中下段最鼓、尖端歸零）
                 const R = rOff * (1 - v) + bulge * length * Math.sin(Math.PI * Math.pow(v, 0.8)) * (1 - 0.25 * v);
                 const Rs = Math.max(R, 0.004);
 
-                // 盛開：微外鼓 + 尖端上翹
                 const zOpenCenter = rOff + 0.05 * length * Math.sin(Math.PI * v) - curl * length * Math.pow(v, 2.2);
                 const cupOpen = width * 0.20 * profile;
 
@@ -1039,11 +1005,9 @@
                     const u = (w / segW) * 2 - 1;
                     const s = u * halfW;
 
-                    // 花苞：沿圓柱面包覆
                     const ang = THREE.MathUtils.clamp(s / Rs, -1.35, 1.35);
                     budPos.push(Rs * Math.sin(ang), v * length * 0.96, Rs * Math.cos(ang));
 
-                    // 盛開：船形內凹 (兩緣向 -Z，旋轉後即朝上)
                     openPos.push(s, v * length, zOpenCenter - u * u * cupOpen);
 
                     uvs.push((u + 1) * 0.5, v);
@@ -1061,7 +1025,6 @@
                 }
             }
 
-            // 盛開形（作為自訂頂點屬性，於 GPU 上與花苞形插值）
             const openGeo = new THREE.BufferGeometry();
             openGeo.setAttribute('position', new THREE.Float32BufferAttribute(openPos, 3));
             openGeo.setIndex(indices);
@@ -1077,7 +1040,6 @@
             return geo;
         }
 
-        // 相同尺寸的花瓣幾何只建一次，所有花朵共用頂點資料
         const petalGeoCache = new Map();
         function getBloomPetalGeometry(...args) {
             const key = args.join('|');
@@ -1085,11 +1047,6 @@
             return petalGeoCache.get(key);
         }
 
-        /**
-         * 效能核心：一整層花瓣 = 1 個 InstancedMesh = 1 次 draw call
-         * （原本每片花瓣 / 花萼 / 雄蕊各自一個 Mesh，7 朵花約 380 次 draw call → 現在約 60 次）
-         * 每片的開闔變形量放在逐實例屬性 aMorph，由頂點著色器插值花苞形 ↔ 盛開形。
-         */
         function makeInstancedPetals(baseGeo, mat, count) {
             const geo = new THREE.BufferGeometry();
             for (const name of ['position', 'normal', 'uv', 'openPos', 'openNormal']) {
@@ -1106,9 +1063,8 @@
             return { mesh, morph };
         }
 
-        // 逐實例矩陣計算用的暫存物件（避免每幀配置記憶體）
         const _petalDummy = new THREE.Object3D();
-        _petalDummy.rotation.order = 'YXZ'; // 先繞 X 傾倒、再繞 Y 分佈 → 花瓣徑向向外張開
+        _petalDummy.rotation.order = 'YXZ';
         function writePetalMatrix(inst, i, yaw, tilt, y, px = 0, pz = 0) {
             _petalDummy.position.set(px, y, pz);
             _petalDummy.rotation.set(tilt, yaw, 0);
@@ -1116,11 +1072,8 @@
             inst.setMatrixAt(i, _petalDummy.matrix);
         }
 
-        // 莫內 Giverny 池中的 Latour-Marliac 雜交睡蓮：白、粉、玫瑰紅（色彩由筆觸貼圖決定）
-        // 各層花瓣的微妙冷暖：外層偏冷紫、內層偏暖黃，呼應莫內以色溫而非明暗塑形
         const PETAL_LAYER_TONES = ['#eeebf7', '#f7f4f6', '#fdfbf6', '#fff9ea'];
 
-        // 同色系的材質在所有花朵間共用（減少材質切換與 uniform 上傳）
         const flowerMatCache = new Map();
         function getFlowerMaterials(flowerTex, sharedNormalMap, tint) {
             if (flowerMatCache.has(tint)) return flowerMatCache.get(tint);
@@ -1129,14 +1082,14 @@
                 map: flowerTex.sepal,
                 emissiveMap: flowerTex.sepal,
                 emissive: '#ffffff',
-                emissiveIntensity: 0.26,
+                emissiveIntensity: 0.28,
                 normalMap: sharedNormalMap,
-                normalScale: new THREE.Vector2(0.9, 0.9),
+                normalScale: new THREE.Vector2(0.55, 0.55),
                 transparent: true,
-                alphaTest: 0.02,
+                alphaTest: 0.015,
                 side: THREE.DoubleSide
             });
-            applyMonetBrushShader(sepalMaterial, 'sepal', 0.31, 1.0, true);
+            applyMonetBrushShader(sepalMaterial, 'sepal', 0.31, 0.95, true);
 
             const texPetal = flowerTex.petal[tint] || flowerTex.petal.white;
             const petalMaterials = PETAL_LAYER_TONES.map((tone, idx) => {
@@ -1146,13 +1099,13 @@
                     emissive: '#ffffff',
                     emissiveIntensity: 0.28 + idx * 0.04,
                     normalMap: sharedNormalMap,
-                    normalScale: new THREE.Vector2(0.9, 0.9),
+                    normalScale: new THREE.Vector2(0.55, 0.55),
                     color: tone,
                     transparent: true,
-                    alphaTest: 0.02,
+                    alphaTest: 0.015,
                     side: THREE.DoubleSide
                 });
-                applyMonetBrushShader(m, tint, idx * 1.7, 1.0, true);
+                applyMonetBrushShader(m, tint, idx * 1.7, 0.95, true);
                 return m;
             });
 
@@ -1174,13 +1127,11 @@
             const deg = THREE.MathUtils.degToRad;
             const { sepalMaterial, petalMaterials, receptacleMat } = getFlowerMaterials(flowerTex, sharedNormalMap, tint);
 
-            // 0. 花托（讓花苞穩穩坐在水面上）
             const receptacle = new THREE.Mesh(receptacleGeo, receptacleMat);
             receptacle.scale.set(1, 0.55, 1);
             receptacle.position.y = 0.01;
             root.add(receptacle);
 
-            // 1. 鼠尾草綠花萼 (4 片)：花苞時包覆最外層，由膨大、傾倒的外層花瓣推開
             const sepalInst = makeInstancedPetals(getBloomPetalGeometry(0.54, 0.28, 0.055, 0.30, 0.03), sepalMaterial, 4);
             root.add(sepalInst.mesh);
             const sepals = [];
@@ -1193,7 +1144,6 @@
                 });
             }
 
-            // 2. 四層共 29 片細長星形花瓣（外層近乎平展，內層逐層直立 → 盛開時的星形杯狀）
             const layerSpecs = [
                 { count: 8, len: 0.52, wid: 0.150, rOff: 0.044, bulge: 0.27, curl: 0.10, closedDeg: 1, openDeg: 80, delay: 0.10 },
                 { count: 8, len: 0.48, wid: 0.135, rOff: 0.036, bulge: 0.24, curl: 0.12, closedDeg: 0, openDeg: 62, delay: 0.22 },
@@ -1208,7 +1158,6 @@
                 root.add(inst.mesh);
                 const items = [];
                 for (let i = 0; i < cfg.count; i++) {
-                    // 相鄰花瓣交錯舒展，避免整層同步像機械開合
                     const jitter = ((i * 7 + idx * 3) % 5) / 5 * 0.06 - 0.03;
                     items.push({
                         yaw: (i / cfg.count) * Math.PI * 2 + idx * 0.41 + seed * 0.37,
@@ -1228,7 +1177,6 @@
                 });
             });
 
-            // 3. 中央花蕊：鎘黃與朱紅點彩（每朵花各自一個材質，以便隨開花調整亮度）
             const core = new THREE.Group();
             core.position.y = 0.045;
 
@@ -1246,7 +1194,6 @@
             centerDome.scale.set(1, 0.75, 1);
             core.add(centerDome);
 
-            // 18 支雄蕊 = 1 個 InstancedMesh
             const stamenInst = new THREE.InstancedMesh(stamenGeo, coreMat, 18);
             stamenInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
             stamenInst.frustumCulled = false;
@@ -1265,13 +1212,11 @@
         function setLilyOpenness(lily, openness, elapsed) {
             const b = THREE.MathUtils.clamp(openness, 0.0, 1.0);
 
-            // 花瓣：外層 → 內層依序舒展；闔花時沿同一路徑反向（內層先收、外層最後包回）
             const span = 0.55;
             lily.layers.forEach((layer) => {
                 const inst = layer.inst;
                 layer.items.forEach((item, i) => {
                     const raw = THREE.MathUtils.clamp((b - layer.delay - item.jitter) / span, 0.0, 1.0);
-                    // 尖端先鬆開、花瓣伸直（形變領先），再向外傾倒（旋轉稍晚）
                     const unfurl = smoothstep(0.0, 0.65, raw);
                     const tilt = smoothstep(0.08, 1.0, raw);
                     item.unfurlP = unfurl;
@@ -1286,15 +1231,10 @@
                 inst.mesh.instanceMatrix.needsUpdate = true;
             });
 
-            // 花萼：自己不主動張開，而是被膨大的花瓣「推開」
-            //  - 花苞膨大（花瓣伸直）→ 花萼尖端先被撐出一道縫
-            //  - 外層花瓣向外傾倒 → 緊貼在外的花萼被一路推下，始終保持在花瓣外側
-            //  - 闔花時花瓣收回，花萼隨之貼回包住花苞
             const outer = lily.layers[0].items;
             const sInst = lily.sepalInst;
             lily.sepals.forEach((s, i) => {
                 if (!s.neighbors) {
-                    // 找出與此花萼方位最接近的外層花瓣（它們負責推動這片花萼）
                     s.neighbors = outer
                         .map(it => ({ it, d: Math.abs(Math.atan2(Math.sin(it.yaw - s.yaw), Math.cos(it.yaw - s.yaw))) }))
                         .sort((a, c) => a.d - c.d)
@@ -1306,10 +1246,8 @@
                     push = Math.max(push, it.tiltP);
                     swell = Math.max(swell, it.unfurlP);
                 });
-                // 膨大只撐開一點；真正翻落要等花瓣傾倒推過來
                 const p = Math.max(push, swell * 0.22);
                 const target = THREE.MathUtils.lerp(s.closedAngle, s.openAngle, p);
-                // 柔性延遲：被推時快速跟上，花瓣收回時花萼較慢貼回
                 const k = target > s.angle ? 0.55 : 0.18;
                 s.angle += (target - s.angle) * k;
                 sInst.morph.array[i] = Math.max(swell * 0.6, push);
@@ -1318,7 +1256,6 @@
             sInst.morph.needsUpdate = true;
             sInst.mesh.instanceMatrix.needsUpdate = true;
 
-            // 花蕊只在開闔度改變時更新
             if (Math.abs(b - lily.lastB) > 1e-4) {
                 lily.lastB = b;
                 const coreReveal = smoothstep(0.30, 0.95, b);
@@ -1331,7 +1268,6 @@
             }
         }
 
-        // 蓮葉紫藍水影一次烘焙成貼圖（覆蓋 x,z ∈ [-6, 6]）
         function bakePadShadowTexture(pads) {
             const S = 256;
             const canvas = document.createElement('canvas');
@@ -1349,7 +1285,6 @@
                 ctx.translate(cx, cy);
                 ctx.scale(rx, ry);
                 const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-                // 近似 smoothstep(1.12, 0.18, d) × 0.42
                 const steps = [[0, 1], [0.16, 1], [0.35, 0.86], [0.55, 0.5], [0.75, 0.15], [0.9, 0.03], [1, 0]];
                 steps.forEach(([t, v]) => g.addColorStop(t, `rgba(255,255,255,${(v * 0.42).toFixed(3)})`));
                 ctx.fillStyle = g;
@@ -1398,7 +1333,6 @@
                 side: THREE.DoubleSide
             });
 
-            // 飽滿靜謐的浮葉群配置（無枯萎循環，維持畫作經典構圖）
             const padLayouts = [
                 { x: -2.3, z: -2.4, r: 1.32, type: 'sage' },
                 { x:  0.5, z: -2.1, r: 1.38, type: 'sage' },
@@ -1437,22 +1371,18 @@
                     phase: idx * 0.9,
                     wobble: 0
                 });
-
-
             });
 
             waterUniforms.uPadShadowTex.value = bakePadShadowTexture(padLayouts);
 
-            // 7 株睡蓮：白、粉、玫瑰紅（Latour-Marliac 雜交品種），花莖高低錯落
-            // stem：花莖露出水面的高度（每株長短不一）；lean：花莖入水點相對花頭的偏移（自然斜伸）
             const flowerLayouts = [
-                { x: -0.45, z: -0.82, scale: 0.88, tint: 'white', stem: 0.46, lean: [ 0.10,  0.06], secShift:  0.0, hourShift:  0.00 }, // 中上方主角白蓮（最高）
-                { x: -2.15, z:  1.95, scale: 0.84, tint: 'white', stem: 0.26, lean: [-0.08,  0.10], secShift: -1.2, hourShift: -0.18 }, // 左下主角白蓮
-                { x:  0.52, z: -0.28, scale: 0.72, tint: 'pink',  stem: 0.16, lean: [ 0.06, -0.08], secShift:  1.4, hourShift:  0.18 }, // 中景粉色小睡蓮（矮）
-                { x:  2.18, z:  0.22, scale: 0.76, tint: 'white', stem: 0.36, lean: [-0.12,  0.04], secShift: -2.0, hourShift: -0.25 }, // 右側水波白蓮
-                { x: -1.55, z: -1.85, scale: 0.70, tint: 'rose',  stem: 0.30, lean: [ 0.05,  0.12], secShift:  1.6, hourShift:  0.22 }, // 後景玫瑰紅睡蓮
-                { x:  1.25, z: -2.55, scale: 0.56, tint: 'pink',  stem: 0.20, lean: [-0.06,  0.08], secShift:  0.8, hourShift:  0.10 }, // 遠景粉色點彩
-                { x: -3.25, z: -0.65, scale: 0.58, tint: 'rose',  stem: 0.12, lean: [ 0.07, -0.05], secShift: -0.6, hourShift: -0.08 }  // 遠景玫紅點彩（最矮）
+                { x: -0.45, z: -0.82, scale: 0.88, tint: 'white', stem: 0.46, lean: [ 0.10,  0.06], secShift:  0.0, hourShift:  0.00 },
+                { x: -2.15, z:  1.95, scale: 0.84, tint: 'white', stem: 0.26, lean: [-0.08,  0.10], secShift: -1.2, hourShift: -0.18 },
+                { x:  0.52, z: -0.28, scale: 0.72, tint: 'pink',  stem: 0.16, lean: [ 0.06, -0.08], secShift:  1.4, hourShift:  0.18 },
+                { x:  2.18, z:  0.22, scale: 0.76, tint: 'white', stem: 0.36, lean: [-0.12,  0.04], secShift: -2.0, hourShift: -0.25 },
+                { x: -1.55, z: -1.85, scale: 0.70, tint: 'rose',  stem: 0.30, lean: [ 0.05,  0.12], secShift:  1.6, hourShift:  0.22 },
+                { x:  1.25, z: -2.55, scale: 0.56, tint: 'pink',  stem: 0.20, lean: [-0.06,  0.08], secShift:  0.8, hourShift:  0.10 },
+                { x: -3.25, z: -0.65, scale: 0.58, tint: 'rose',  stem: 0.12, lean: [ 0.07, -0.05], secShift: -0.6, hourShift: -0.08 }
             ];
 
             const stemMaterial = new THREE.MeshLambertMaterial({
@@ -1464,12 +1394,10 @@
             });
 
             flowerLayouts.forEach((f, idx) => {
-                // 整株植物群組：在水面入水點擺動，花莖與花頭一起搖曳
                 const plant = new THREE.Group();
                 plant.position.set(f.x, 0, f.z);
                 scene.add(plant);
 
-                // 花莖：從水面下彎曲伸出到花頭底部
                 const top = new THREE.Vector3(0, f.stem, 0);
                 const base = new THREE.Vector3(f.lean[0] * 2.2, -0.10, f.lean[1] * 2.2);
                 const ctrl = new THREE.Vector3(f.lean[0] * 0.4, f.stem * 0.45, f.lean[1] * 0.4);
@@ -1501,9 +1429,8 @@
         }
 
         // ============================================================================
-        // 8. 場景與柔和印象派天光初始化 (零死黑陰影 + TV 60fps 優化)
+        // 8. 場景與柔和印象派天光初始化
         // ============================================================================
-        // 智慧電視偵測（Toshiba / Hisense VIDAA 的 Odin 瀏覽器、Tizen、webOS、Android TV 等）
         const IS_TV = /VIDAA|Hisense|Odin|SmartTV|SMART-TV|Tizen|Web0S|webOS|HbbTV|NetCast|BRAVIA|AFT|Android TV|CrKey/i.test(navigator.userAgent)
             || (window.innerWidth >= 1900 && !('ontouchstart' in window) && (window.devicePixelRatio || 1) <= 1.5 && /Linux/i.test(navigator.platform || ''));
 
@@ -1511,20 +1438,15 @@
             const w = window.innerWidth;
             const h = window.innerHeight;
             const dpr = window.devicePixelRatio || 1;
-            // 手機（高 DPR 小螢幕）在流暢模式下以 1.0 渲染：油畫後製本就柔化邊緣，肉眼幾乎無差
             const isPhone = Math.min(w, h) < 820 && dpr >= 2;
             const smoothCap = isPhone ? 1.0 : 1.25;
             let pr = state.perfMode === 'smooth' ? Math.min(dpr, smoothCap) : Math.min(dpr, 1.85);
 
-            // 總像素上限：電視等大螢幕的 GPU 是手機等級，卻要填滿 1080p / 4K 畫面
-            // 流暢模式下電視以約 1280×720 內部解析度渲染，再由瀏覽器放大到全螢幕
-            // （莫內筆觸本就柔和，放大後幾乎看不出差別，但 GPU 負擔降到約 1/2.25 ~ 1/9）
             const maxPixels = state.perfMode === 'smooth'
                 ? (IS_TV ? 1280 * 720 : 1600 * 900)
                 : (IS_TV ? 1920 * 1080 : 2560 * 1440);
             pr = Math.min(pr, Math.sqrt(maxPixels / Math.max(1, w * h)));
 
-            // 乘上自適應解析度係數
             const scale = (typeof perfMon !== 'undefined') ? perfMon.scale : 1.0;
             return Math.max(0.4, pr * scale);
         }
@@ -1578,7 +1500,7 @@
             renderer.setPixelRatio(initPR);
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.toneMappingExposure = 1.12; // Lambert 無高光，略提曝光維持原本亮度
+            renderer.toneMappingExposure = 1.12;
             container.appendChild(renderer.domElement);
 
             controls = new OrbitControls(camera, renderer.domElement);
@@ -1595,7 +1517,6 @@
                 state.userIdleTimer = 0;
             });
 
-            // 溫潤明亮的印象派漫射天光（從四周柔和補光，消除硬陰影）
             const hemiLight = new THREE.HemisphereLight('#f2f7ff', '#a8b7d4', 1.35);
             scene.add(hemiLight);
 
@@ -1620,8 +1541,7 @@
             painterlyPass.uniforms.uResolution.value.set(window.innerWidth * initPR, window.innerHeight * initPR);
             composer.addPass(painterlyPass);
 
-            // 預先編譯所有著色器，避免開場與第一次開花時的編譯頓挫
-            try { renderer.compile(scene, camera); } catch (e) { /* 舊瀏覽器忽略 */ }
+            try { renderer.compile(scene, camera); } catch (e) { }
         }
 
         // ============================================================================
@@ -1700,7 +1620,6 @@
                 }
             });
 
-            // 智慧電視遙控器 D-Pad 方向鍵與快捷鍵支援
             window.addEventListener('keydown', (e) => {
                 if (e.key === 'm' || e.key === 'M' || e.key === 's' || e.key === 'S') {
                     toggleDrawer();
@@ -1824,18 +1743,12 @@
         // ============================================================================
         // 11. 主渲染迴圈
         // ============================================================================
-        // 只在文字真的改變、且設定面板開啟時才寫入 DOM
-        // （Tailwind CDN 會監看 DOM 變動；每幀改字會讓它每秒重掃 60 次，是卡頓主因之一）
         const uiCache = { cycle: '', pct: '', slider: -1 };
         let cycleInfoEl, pctEl, sliderEl;
         function setText(el, key, text) {
             if (uiCache[key] !== text) { uiCache[key] = text; el.textContent = text; }
         }
 
-        // 自適應解析度：只在持續偏慢時「降一次、穩住」，避免來回調整造成的重新配置頓挫
-        //  - 前 2 秒（著色器編譯、貼圖上傳）不計
-        //  - 每 3 秒評估一次；連續 2 次偏慢才降一級
-        //  - 回升需連續 4 次（12 秒）都很順，且最多回升 2 次，防止震盪
         const perfMon = { acc: 0, frames: 0, scale: 1.0, warm: 2.0, slow: 0, fast: 0, ups: 0 };
         function adaptResolution(delta) {
             if (perfMon.warm > 0) { perfMon.warm -= delta; return; }
@@ -1881,7 +1794,6 @@
             }
             const uiOn = state.drawerOpen;
 
-            // 1. 計算主開闔度
             let masterOpenness = 0.0;
             let cycleText = '';
 
@@ -1924,13 +1836,11 @@
                 }
             }
 
-            // 即時模式：每幀只取一次時間
             const nowHour = state.timeMode === 'realtime' ? (() => {
                 const n = new Date();
                 return n.getHours() + n.getMinutes() / 60 + n.getSeconds() / 3600;
             })() : 0;
 
-            // 2. 多視角自動運鏡巡禮 (自適應直式手機與橫式電視視距)
             state.userIdleTimer += delta;
             if (state.autoTour && state.userIdleTimer > 10.0) {
                 state.camAngleTimer += delta;
@@ -1959,8 +1869,7 @@
             }
             controls.update();
 
-            // 3. 更新靜謐蓮葉隨水波漂浮
-            lilyPads.forEach((pad, idx) => {
+            lilyPads.forEach((pad) => {
                 pad.wobble = Math.max(0, pad.wobble - delta * 1.5);
                 const dx = Math.sin(elapsed * 0.48 + pad.phase) * 0.024;
                 const dz = Math.cos(elapsed * 0.42 + pad.phase) * 0.024;
@@ -1968,10 +1877,8 @@
 
                 pad.mesh.position.set(pad.baseX + dx, 0.01 + dy, pad.baseZ + dz);
                 pad.mesh.rotation.z = Math.sin(elapsed * 8.5) * pad.wobble * 0.10 + Math.sin(elapsed * 0.85 + pad.phase) * 0.010;
-
             });
 
-            // 4. 更新每朵睡蓮的開闔狀態
             waterLilies.forEach((lily) => {
                 lily.wobble = Math.max(0, lily.wobble - delta * 1.4);
                 lily.tapPulse = Math.max(0, lily.tapPulse - delta * 0.10);
@@ -1989,7 +1896,6 @@
 
                 setLilyOpenness(lily, localOpenness, elapsed);
 
-                // 整株隨水漂移；以入水點為支點擺動，花莖越高、擺幅越明顯
                 const dx = Math.sin(elapsed * 0.48 + lily.phase) * 0.016;
                 const dz = Math.cos(elapsed * 0.42 + lily.phase) * 0.016;
                 lily.plant.position.set(lily.baseX + dx, Math.sin(elapsed * 1.05 + lily.phase) * 0.004, lily.baseZ + dz);
@@ -1998,7 +1904,6 @@
                 lily.plant.rotation.z = Math.sin(elapsed * 8.0) * lily.wobble * 0.12 + Math.sin(elapsed * 0.95 + lily.phase) * swayAmp;
                 lily.plant.rotation.x = Math.sin(elapsed * 0.77 + lily.phase * 1.3) * swayAmp * 0.8;
 
-                // 盛開時花頭略微上抬
                 lily.group.position.y = lily.stemHeight + localOpenness * 0.02;
             });
 
