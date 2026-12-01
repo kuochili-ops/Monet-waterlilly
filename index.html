@@ -553,36 +553,36 @@
 
         const MONET_FLOWER_PALETTES = {
             white: {
-                grad: ['#efd277', '#fbf4e0', '#ffffff', '#f3e4f0'],
-                strokes: ['#ffffff', '#fff7e2', '#f7f3fb', '#dcd0ee', '#d3e2f5', '#f6dce9', '#fdf1c6'],
-                shadow: '#9a8cc6', dab: '#cfe0f6'
+                grad: ['#f5db86', '#fcf6e4', '#ffffff', '#f3e4f0'],
+                strokes: ['#ffffff', '#fff7e2', '#f7f3fb', '#e2d8f2', '#d7e4f6', '#f6dce9', '#fdf1c6'],
+                shadow: '#b8aed8', dab: '#cfe0f6'
             },
             pink: {
-                grad: ['#f0cc62', '#f8e2e6', '#f9d3df', '#f2bdd1'],
+                grad: ['#f4d16c', '#f8e4e8', '#f9d3df', '#f2bdd1'],
                 strokes: ['#fff1f5', '#f7cbdb', '#eeb0c8', '#e59bbb', '#d8c4ec', '#fde9da', '#ffffff'],
-                shadow: '#a07ab8', dab: '#d8e2f6'
+                shadow: '#bc96ce', dab: '#d8e2f6'
             },
             rose: {
-                grad: ['#eec159', '#f3c6d1', '#eca1b9', '#e3879f'],
+                grad: ['#f1c764', '#f4cad5', '#eca1b9', '#e3879f'],
                 strokes: ['#f9d6df', '#ee9db6', '#e07ba0', '#d4638d', '#c89bd2', '#f7cbb9', '#e5677a'],
-                shadow: '#86579a', dab: '#e2d2f0'
+                shadow: '#a87ab8', dab: '#e2d2f0'
             },
             sepal: {
-                grad: ['#5f7a4c', '#7b9864', '#8aa673', '#9aa87a'],
-                strokes: ['#8fae76', '#6e8f5c', '#a6b884', '#b89cbc', '#7e98a8', '#c0b47e'],
-                shadow: '#566a8e', dab: '#b7c9de'
+                grad: ['#6b8856', '#83a06c', '#92ae7b', '#a2b082'],
+                strokes: ['#8fae76', '#769664', '#a6b884', '#b89cbc', '#86a0b0', '#c0b47e'],
+                shadow: '#6a7fa2', dab: '#b7c9de'
             },
             core: {
-                grad: ['#f2a93b', '#ffd24a', '#ffe06a', '#ffe98e'],
-                strokes: ['#ffe680', '#ffd03c', '#f7b02c', '#ffef9e', '#e8743b', '#fff4c0'],
-                shadow: '#c2603e', dab: '#fff1b8'
+                grad: ['#f6b446', '#ffd652', '#ffe372', '#ffec96'],
+                strokes: ['#ffe680', '#ffd03c', '#f7b02c', '#ffef9e', '#ee8444', '#fff4c0'],
+                shadow: '#d87a4a', dab: '#fff1b8'
             }
         };
 
         /**
-         * 莫內式花瓣與花萼筆觸貼圖（高解析度平滑輪廓，消除邊緣鋸齒感）
+         * 莫內式花瓣與花萼筆觸貼圖（花瓣基部呈現柔和暖鵝黃，與花蕊自然融合無暗圈）
          */
-        function createMonetPetalTexture(key = 'white', raggedEdge = true) {
+        function createMonetPetalTexture(key = 'white') {
             const pal = MONET_FLOWER_PALETTES[key];
             const size = 512;
             const canvas = document.createElement('canvas');
@@ -592,13 +592,13 @@
 
             const grad = ctx.createLinearGradient(0, size, 0, 0);
             grad.addColorStop(0.00, pal.grad[0]);
-            grad.addColorStop(0.24, pal.grad[1]);
-            grad.addColorStop(0.70, pal.grad[2]);
+            grad.addColorStop(0.28, pal.grad[1]);
+            grad.addColorStop(0.72, pal.grad[2]);
             grad.addColorStop(1.00, pal.grad[3]);
             ctx.fillStyle = grad;
             ctx.fillRect(0, 0, size, size);
 
-            for (let i = 0; i < 640; i++) {
+            for (let i = 0; i < 680; i++) {
                 const x = Math.random() * size;
                 const y = Math.random() * size;
                 const len = 28 + Math.random() * 60;
@@ -606,7 +606,7 @@
                 ctx.save();
                 ctx.translate(x, y);
                 ctx.rotate((x / size - 0.5) * 0.45 + (Math.random() - 0.5) * 0.30);
-                ctx.globalAlpha = 0.32 + Math.random() * 0.42;
+                ctx.globalAlpha = 0.34 + Math.random() * 0.44;
                 ctx.fillStyle = pal.strokes[Math.floor(Math.random() * pal.strokes.length)];
                 ctx.beginPath();
                 ctx.ellipse(0, 0, wid * 0.5, len * 0.5, 0, 0, Math.PI * 2);
@@ -615,68 +615,45 @@
             }
 
             ctx.fillStyle = pal.shadow;
-            for (let i = 0; key !== 'core' && i < 52; i++) {
-                const y = Math.random() * size;
-                ctx.globalAlpha = 0.05 + Math.random() * 0.10;
+            for (let i = 0; key !== 'core' && i < 42; i++) {
+                // 僅在花瓣中段至上段添加輕柔紫韻，避開最底部花心區
+                const y = size * (0.10 + Math.random() * 0.65);
+                ctx.globalAlpha = 0.04 + Math.random() * 0.08;
                 ctx.save();
-                ctx.translate(size * 0.5 + (Math.random() - 0.5) * size * 0.26, y);
-                ctx.rotate((Math.random() - 0.5) * 0.26);
+                ctx.translate(size * 0.5 + (Math.random() - 0.5) * size * 0.24, y);
+                ctx.rotate((Math.random() - 0.5) * 0.24);
                 ctx.beginPath();
                 ctx.ellipse(0, 0, 6 + Math.random() * 10, 18 + Math.random() * 32, 0, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.restore();
             }
 
-            ctx.globalAlpha = 0.48;
+            if (key !== 'core') {
+                const edgeGrad = ctx.createLinearGradient(0, 0, size, 0);
+                edgeGrad.addColorStop(0.00, key === 'sepal' ? 'rgba(104, 132, 98, 0.26)' : 'rgba(192, 180, 218, 0.24)');
+                edgeGrad.addColorStop(0.14, 'rgba(255, 255, 255, 0.0)');
+                edgeGrad.addColorStop(0.86, 'rgba(255, 255, 255, 0.0)');
+                edgeGrad.addColorStop(1.00, key === 'sepal' ? 'rgba(104, 132, 98, 0.26)' : 'rgba(192, 180, 218, 0.24)');
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = edgeGrad;
+                ctx.fillRect(0, 0, size, size);
+            }
+
+            ctx.globalAlpha = 0.62;
             const isPetal = key === 'white' || key === 'pink' || key === 'rose';
-            for (let i = 0; isPetal && i < 60; i++) {
-                ctx.fillStyle = Math.random() < 0.5 ? '#ffd65a' : '#f6c046';
-                ctx.fillRect(Math.random() * size, size * (0.86 + Math.random() * 0.14), 8 + Math.random() * 10, 12 + Math.random() * 16);
+            for (let i = 0; isPetal && i < 75; i++) {
+                ctx.fillStyle = Math.random() < 0.55 ? '#ffe074' : '#f8ca56';
+                ctx.fillRect(Math.random() * size, size * (0.82 + Math.random() * 0.18), 8 + Math.random() * 12, 14 + Math.random() * 18);
             }
             ctx.globalAlpha = 1;
 
-            if (raggedEdge) {
-                const mask = document.createElement('canvas');
-                mask.width = size;
-                mask.height = size;
-                const mctx = mask.getContext('2d');
-                mctx.fillStyle = '#fff';
-
-                // 採用低頻平滑曲線控制兩側與花尖，避免高頻折線造成鋸齒
-                const ph1 = Math.random() * 6.28;
-                const ph2 = Math.random() * 6.28;
-                const edgeAt = (y, side) => {
-                    const t = y / size;
-                    const gentleWave = Math.sin(t * 4.5 + ph1 + side * 1.4) * 3.5 + Math.sin(t * 9.0 + ph2 + side) * 1.4;
-                    const tipTaper = t < 0.14 ? Math.pow((0.14 - t) / 0.14, 1.75) * size * 0.28 : 0;
-                    return size * 0.075 + gentleWave + tipTaper;
-                };
-
-                mctx.beginPath();
-                const top = size * 0.035;
-                mctx.moveTo(edgeAt(size, 0), size);
-                for (let y = size; y >= top; y -= 2) {
-                    mctx.lineTo(edgeAt(y, 0), y);
-                }
-                mctx.quadraticCurveTo(size * 0.5, top - size * 0.015, size - edgeAt(top, 1), top);
-                for (let y = top; y <= size; y += 2) {
-                    mctx.lineTo(size - edgeAt(y, 1), y);
-                }
-                mctx.closePath();
-                mctx.fill();
-
-                ctx.globalCompositeOperation = 'destination-in';
-                ctx.filter = 'blur(3.4px)';
-                ctx.drawImage(mask, 0, 0);
-                ctx.filter = 'none';
-                ctx.globalCompositeOperation = 'source-over';
-            }
-
-            return new THREE.CanvasTexture(canvas);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.anisotropy = 4;
+            return tex;
         }
 
         /**
-         * 莫內筆觸光影著色（平滑抗鋸齒邊緣 + 紫藍陰影與天光點彩）
+         * 莫內筆觸光影著色（花心基部保持明亮暖調，避免產生深色環）
          */
         function applyMonetBrushShader(mat, paletteKey, seed, strength = 1.0, petalMorph = false) {
             const pal = MONET_FLOWER_PALETTES[paletteKey];
@@ -709,11 +686,6 @@
                             return mix(mix(mbHash(i), mbHash(i + vec2(1.0, 0.0)), u.x),
                                        mix(mbHash(i + vec2(0.0, 1.0)), mbHash(i + vec2(1.0, 1.0)), u.x), u.y);
                         }`)
-                    .replace('#include <alphatest_fragment>', `
-                        // 保留原始柔和透明邊界，僅在極低 alpha 處做平滑抗鋸齒淡出
-                        float aaWidth = max(fwidth(diffuseColor.a) * 1.15, 0.015);
-                        diffuseColor.a *= smoothstep(0.01, 0.01 + aaWidth, diffuseColor.a);
-                        #include <alphatest_fragment>`)
                     .replace('#include <opaque_fragment>', `
                         {
                             vec3 litDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
@@ -724,19 +696,21 @@
                             float sN2 = mbNoise(vMapUv * vec2(12.0, 36.0) - uSeed * 1.37);
 
                             float q = floor(lightAmt * 3.0 + sN * 0.85) / 3.0;
-                            float lit = mix(lightAmt, q, 0.55);
-                            float shadowAmt = smoothstep(0.92, 0.32, lit);
+                            float lit = mix(lightAmt, q, 0.50);
+                            // 花瓣基部 (vMapUv.y 接近 0) 減弱暗部著色，避免花心周圍形成深色環
+                            float baseProtect = smoothstep(0.05, 0.35, vMapUv.y);
+                            float shadowAmt = smoothstep(0.88, 0.28, lit) * baseProtect;
 
                             vec3 painted = outgoingLight;
-                            painted = mix(painted, uShadowTint * (0.82 + 0.36 * sN), shadowAmt * 0.52 * uPaint);
-                            painted *= 1.0 + (lit - lightAmt) * 0.14 * uPaint;
+                            painted = mix(painted, uShadowTint * (0.88 + 0.28 * sN), shadowAmt * 0.36 * uPaint);
+                            painted *= 1.0 + (lit - lightAmt) * 0.12 * uPaint;
                             float dab = smoothstep(0.66, 0.86, sN2) * (1.0 - shadowAmt);
-                            painted = mix(painted, uDabTint, dab * 0.22 * uPaint);
+                            painted = mix(painted, uDabTint, dab * 0.20 * uPaint);
                             outgoingLight = painted;
                         }
                         #include <opaque_fragment>`);
             };
-            mat.customProgramCacheKey = () => petalMorph ? 'monet-brush-petal-v2' : 'monet-brush-v2';
+            mat.customProgramCacheKey = () => petalMorph ? 'monet-brush-petal-v4' : 'monet-brush-v4';
         }
 
         // ============================================================================
@@ -909,24 +883,29 @@
                     vec3 brushN = texture2D(uNormalMap, canvasUv).xyz * 2.0 - 1.0;
                     vec3 weaveN = texture2D(uNormalMap, canvasUv * 3.0).xyz * 2.0 - 1.0;
 
-                    vec2 uvJitter = vec2(brushN.x * 1.2, brushN.y * 0.6) * 0.0020;
-                    vec3 colA = texture2D(tDiffuse, clamp(vUv + uvJitter, 0.001, 0.999)).rgb;
-                    vec3 colB = texture2D(tDiffuse, clamp(vUv - uvJitter * 0.65, 0.001, 0.999)).rgb;
-                    vec3 col = mix(colA, colB, 0.44);
-
                     vec2 px = 1.0 / uResolution;
+                    vec3 baseCol = texture2D(tDiffuse, vUv).rgb;
                     vec3 cN = texture2D(tDiffuse, clamp(vUv + vec2(0.0, px.y), 0.001, 0.999)).rgb;
                     vec3 cS = texture2D(tDiffuse, clamp(vUv - vec2(0.0, px.y), 0.001, 0.999)).rgb;
                     vec3 cE = texture2D(tDiffuse, clamp(vUv + vec2(px.x, 0.0), 0.001, 0.999)).rgb;
                     vec3 cW = texture2D(tDiffuse, clamp(vUv - vec2(px.x, 0.0), 0.001, 0.999)).rgb;
+
                     vec3 lw = vec3(0.299, 0.587, 0.114);
-                    float lC = dot(col, lw);
+                    float lC = dot(baseCol, lw);
                     float lN = dot(cN, lw), lS = dot(cS, lw), lE = dot(cE, lw), lW = dot(cW, lw);
                     float lMax = max(lC, max(max(lN, lS), max(lE, lW)));
                     float lMin = min(lC, min(min(lN, lS), min(lE, lW)));
-                    float edge = smoothstep(0.04, 0.22, lMax - lMin);
+                    float contrast = lMax - lMin;
+
+                    float jitterScale = mix(0.0016, 0.00025, smoothstep(0.03, 0.14, contrast));
+                    vec2 uvJitter = vec2(brushN.x * 1.1, brushN.y * 0.55) * jitterScale;
+                    vec3 colA = texture2D(tDiffuse, clamp(vUv + uvJitter, 0.001, 0.999)).rgb;
+                    vec3 colB = texture2D(tDiffuse, clamp(vUv - uvJitter * 0.65, 0.001, 0.999)).rgb;
+                    vec3 col = mix(colA, colB, 0.42);
+
+                    float edge = smoothstep(0.04, 0.22, contrast);
                     vec3 avg = (cN + cS + cE + cW) * 0.25;
-                    col = mix(col, mix(col, avg, 0.72), edge);
+                    col = mix(col, mix(col, avg, 0.65), edge);
 
                     float impastoHighlight = (brushN.x * 0.5 + brushN.y * 0.7 + weaveN.x * 0.3);
                     col += vec3(impastoHighlight * 0.018);
@@ -992,14 +971,14 @@
 
             for (let l = 0; l <= segL; l++) {
                 const v = l / segL;
-                const profile = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(v, 0.62))), 0.85);
+                const profile = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(v, 0.58))), 0.72);
                 const halfW = width * 0.5 * profile;
 
                 const R = rOff * (1 - v) + bulge * length * Math.sin(Math.PI * Math.pow(v, 0.8)) * (1 - 0.25 * v);
                 const Rs = Math.max(R, 0.004);
 
                 const zOpenCenter = rOff + 0.05 * length * Math.sin(Math.PI * v) - curl * length * Math.pow(v, 2.2);
-                const cupOpen = width * 0.20 * profile;
+                const cupOpen = width * 0.18 * profile;
 
                 for (let w = 0; w <= segW; w++) {
                     const u = (w / segW) * 2 - 1;
@@ -1072,7 +1051,7 @@
             inst.setMatrixAt(i, _petalDummy.matrix);
         }
 
-        const PETAL_LAYER_TONES = ['#eeebf7', '#f7f4f6', '#fdfbf6', '#fff9ea'];
+        const PETAL_LAYER_TONES = ['#f2eff9', '#f9f6f8', '#fdfbf6', '#fff9ea'];
 
         const flowerMatCache = new Map();
         function getFlowerMaterials(flowerTex, sharedNormalMap, tint) {
@@ -1082,14 +1061,12 @@
                 map: flowerTex.sepal,
                 emissiveMap: flowerTex.sepal,
                 emissive: '#ffffff',
-                emissiveIntensity: 0.28,
+                emissiveIntensity: 0.34,
                 normalMap: sharedNormalMap,
                 normalScale: new THREE.Vector2(0.55, 0.55),
-                transparent: true,
-                alphaTest: 0.015,
                 side: THREE.DoubleSide
             });
-            applyMonetBrushShader(sepalMaterial, 'sepal', 0.31, 0.95, true);
+            applyMonetBrushShader(sepalMaterial, 'sepal', 0.31, 0.90, true);
 
             const texPetal = flowerTex.petal[tint] || flowerTex.petal.white;
             const petalMaterials = PETAL_LAYER_TONES.map((tone, idx) => {
@@ -1097,29 +1074,28 @@
                     map: texPetal,
                     emissiveMap: texPetal,
                     emissive: '#ffffff',
-                    emissiveIntensity: 0.28 + idx * 0.04,
+                    emissiveIntensity: 0.36 + idx * 0.05,
                     normalMap: sharedNormalMap,
-                    normalScale: new THREE.Vector2(0.55, 0.55),
+                    normalScale: new THREE.Vector2(0.50, 0.50),
                     color: tone,
-                    transparent: true,
-                    alphaTest: 0.015,
                     side: THREE.DoubleSide
                 });
-                applyMonetBrushShader(m, tint, idx * 1.7, 0.95, true);
+                applyMonetBrushShader(m, tint, idx * 1.7, 0.90, true);
                 return m;
             });
 
-            const receptacleMat = new THREE.MeshLambertMaterial({ color: '#6f8c5c', emissive: '#4b6340', emissiveIntensity: 0.4 });
+            // 縮小為小巧花托，藏於花瓣下方，不從花蕊周圍外露成深色環
+            const receptacleMat = new THREE.MeshLambertMaterial({ color: '#7e9b68', emissive: '#5a734a', emissiveIntensity: 0.45 });
 
             const out = { sepalMaterial, petalMaterials, receptacleMat };
             flowerMatCache.set(tint, out);
             return out;
         }
 
-        const receptacleGeo = new THREE.SphereGeometry(0.07, 10, 6);
-        const centerDomeGeo = new THREE.SphereGeometry(0.065, 10, 8);
-        const stamenGeo = new THREE.CylinderGeometry(0.008, 0.012, 0.16, 5);
-        stamenGeo.translate(0, 0.08, 0);
+        const receptacleGeo = new THREE.SphereGeometry(0.056, 12, 8);
+        const centerDomeGeo = new THREE.SphereGeometry(0.064, 12, 8);
+        const stamenGeo = new THREE.CylinderGeometry(0.007, 0.011, 0.145, 6);
+        stamenGeo.translate(0, 0.072, 0);
 
         function buildWaterLily(flowerTex, sharedNormalMap, scale = 1.0, tint = 'white', seed = 0) {
             const root = new THREE.Group();
@@ -1128,11 +1104,12 @@
             const { sepalMaterial, petalMaterials, receptacleMat } = getFlowerMaterials(flowerTex, sharedNormalMap, tint);
 
             const receptacle = new THREE.Mesh(receptacleGeo, receptacleMat);
-            receptacle.scale.set(1, 0.55, 1);
-            receptacle.position.y = 0.01;
+            receptacle.scale.set(1, 0.42, 1);
+            receptacle.position.y = -0.004;
             root.add(receptacle);
 
-            const sepalInst = makeInstancedPetals(getBloomPetalGeometry(0.54, 0.28, 0.055, 0.30, 0.03), sepalMaterial, 4);
+            // 花萼在最外圈包覆 (rOff = 0.114)，盛開時完全下壓至水平之下 (104°)
+            const sepalInst = makeInstancedPetals(getBloomPetalGeometry(0.55, 0.30, 0.114, 0.30, 0.03), sepalMaterial, 4);
             root.add(sepalInst.mesh);
             const sepals = [];
             for (let i = 0; i < 4; i++) {
@@ -1140,15 +1117,16 @@
                     yaw: (i / 4) * Math.PI * 2 + 0.35,
                     angle: deg(2),
                     closedAngle: deg(2),
-                    openAngle: deg(98)
+                    openAngle: deg(104)
                 });
             }
 
+            // 四層花瓣緊密包圍花蕊外側 (rOff = 0.072 ~ 0.106)，消弭花蕊與花瓣之間的空隙暗圈
             const layerSpecs = [
-                { count: 8, len: 0.52, wid: 0.150, rOff: 0.044, bulge: 0.27, curl: 0.10, closedDeg: 1, openDeg: 80, delay: 0.10 },
-                { count: 8, len: 0.48, wid: 0.135, rOff: 0.036, bulge: 0.24, curl: 0.12, closedDeg: 0, openDeg: 62, delay: 0.22 },
-                { count: 7, len: 0.42, wid: 0.120, rOff: 0.028, bulge: 0.21, curl: 0.14, closedDeg: 0, openDeg: 44, delay: 0.33 },
-                { count: 6, len: 0.34, wid: 0.100, rOff: 0.020, bulge: 0.18, curl: 0.16, closedDeg: 0, openDeg: 26, delay: 0.43 }
+                { count: 8, len: 0.52, wid: 0.165, rOff: 0.106, bulge: 0.25, curl: 0.09, closedDeg: 1, openDeg: 82, delay: 0.10 },
+                { count: 8, len: 0.48, wid: 0.150, rOff: 0.094, bulge: 0.22, curl: 0.11, closedDeg: 0, openDeg: 68, delay: 0.22 },
+                { count: 7, len: 0.42, wid: 0.138, rOff: 0.083, bulge: 0.19, curl: 0.12, closedDeg: 0, openDeg: 56, delay: 0.33 },
+                { count: 6, len: 0.35, wid: 0.124, rOff: 0.072, bulge: 0.16, curl: 0.13, closedDeg: 0, openDeg: 46, delay: 0.43 }
             ];
 
             const layers = [];
@@ -1162,7 +1140,7 @@
                     items.push({
                         yaw: (i / cfg.count) * Math.PI * 2 + idx * 0.41 + seed * 0.37,
                         jitter,
-                        angleVar: deg(((i * 5 + idx) % 3) * 3 - 3),
+                        angleVar: deg(((i * 5 + idx) % 3) * 2.5 - 2.5),
                         unfurlP: 0,
                         tiltP: 0
                     });
@@ -1170,39 +1148,40 @@
                 layers.push({
                     inst,
                     items,
-                    y: 0.012 + idx * 0.006,
+                    y: 0.010 + idx * 0.005,
                     closedAngle: deg(cfg.closedDeg),
                     openAngle: deg(cfg.openDeg),
                     delay: cfg.delay
                 });
             });
 
+            // 中央純淨花蕊盤（半徑 0.038 ~ 0.064，無縫銜接最內層花瓣基部 rOff=0.072）
             const core = new THREE.Group();
-            core.position.y = 0.045;
+            core.position.y = 0.028;
 
             const coreMat = new THREE.MeshLambertMaterial({
                 map: flowerTex.core,
                 emissiveMap: flowerTex.core,
                 emissive: '#ffffff',
-                emissiveIntensity: 0.65,
+                emissiveIntensity: 0.68,
                 normalMap: sharedNormalMap,
                 normalScale: new THREE.Vector2(0.8, 0.8)
             });
             applyMonetBrushShader(coreMat, 'core', seed + 5.3, 0.8, false);
 
             const centerDome = new THREE.Mesh(centerDomeGeo, coreMat);
-            centerDome.scale.set(1, 0.75, 1);
+            centerDome.scale.set(1, 0.72, 1);
             core.add(centerDome);
 
-            const stamenInst = new THREE.InstancedMesh(stamenGeo, coreMat, 18);
+            const stamenInst = new THREE.InstancedMesh(stamenGeo, coreMat, 20);
             stamenInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
             stamenInst.frustumCulled = false;
             core.add(stamenInst);
             const stamens = [];
-            for (let s = 0; s < 18; s++) {
-                const a = (s / 18) * Math.PI * 2;
-                const r = 0.045 + (s % 2) * 0.03;
-                stamens.push({ yaw: a, px: Math.sin(a) * r, pz: Math.cos(a) * r, openTilt: 0.25 + (s % 3) * 0.14 });
+            for (let s = 0; s < 20; s++) {
+                const a = (s / 20) * Math.PI * 2 + (s % 2) * 0.15;
+                const r = 0.038 + (s % 2) * 0.024;
+                stamens.push({ yaw: a, px: Math.sin(a) * r, pz: Math.cos(a) * r, openTilt: 0.24 + (s % 3) * 0.12 });
             }
 
             root.add(core);
@@ -1258,8 +1237,8 @@
 
             if (Math.abs(b - lily.lastB) > 1e-4) {
                 lily.lastB = b;
-                const coreReveal = smoothstep(0.30, 0.95, b);
-                lily.core.scale.setScalar(0.35 + 0.65 * coreReveal);
+                const coreReveal = smoothstep(0.28, 0.95, b);
+                lily.core.scale.setScalar(0.32 + 0.68 * coreReveal);
                 lily.coreMat.emissiveIntensity = 0.35 + 0.45 * coreReveal;
                 lily.stamens.forEach((st, i) => {
                     writePetalMatrix(lily.stamenInst, i, st.yaw, THREE.MathUtils.lerp(0.02, st.openTilt, coreReveal), 0.01, st.px, st.pz);
@@ -1308,7 +1287,7 @@
                     rose: createMonetPetalTexture('rose')
                 },
                 sepal: createMonetPetalTexture('sepal'),
-                core: createMonetPetalTexture('core', false)
+                core: createMonetPetalTexture('core')
             };
 
             const matSage = new THREE.MeshLambertMaterial({
@@ -1439,7 +1418,7 @@
             const h = window.innerHeight;
             const dpr = window.devicePixelRatio || 1;
             const isPhone = Math.min(w, h) < 820 && dpr >= 2;
-            const smoothCap = isPhone ? 1.0 : 1.25;
+            const smoothCap = isPhone ? 1.15 : 1.25;
             let pr = state.perfMode === 'smooth' ? Math.min(dpr, smoothCap) : Math.min(dpr, 1.85);
 
             const maxPixels = state.perfMode === 'smooth'
@@ -1448,7 +1427,7 @@
             pr = Math.min(pr, Math.sqrt(maxPixels / Math.max(1, w * h)));
 
             const scale = (typeof perfMon !== 'undefined') ? perfMon.scale : 1.0;
-            return Math.max(0.4, pr * scale);
+            return Math.max(0.55, pr * scale);
         }
 
         function applyPixelRatio() {
@@ -1765,7 +1744,7 @@
 
             let next = perfMon.scale;
             if (perfMon.slow >= 2) {
-                next = Math.max(0.55, perfMon.scale - 0.15);
+                next = Math.max(0.65, perfMon.scale - 0.12);
                 perfMon.slow = 0;
             } else if (perfMon.fast >= 4 && perfMon.ups < 2 && perfMon.scale < 1.0) {
                 next = Math.min(1.0, perfMon.scale + 0.1);
