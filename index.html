@@ -656,17 +656,28 @@
                 mask.height = size;
                 const mctx = mask.getContext('2d');
                 mctx.fillStyle = '#fff';
-                for (let y = size * 0.04; y < size; y += 5) {
-                    const tipFade = y < size * 0.14 ? (size * 0.14 - y) / (size * 0.14) : 0;
-                    const inset = size * (0.04 + Math.random() * 0.07 + tipFade * 0.30);
-                    const x0 = inset + (Math.random() - 0.5) * 8;
-                    const x1 = size - inset + (Math.random() - 0.5) * 8;
-                    mctx.beginPath();
-                    mctx.ellipse((x0 + x1) * 0.5, y, (x1 - x0) * 0.5, 5.5, (Math.random() - 0.5) * 0.04, 0, Math.PI * 2);
-                    mctx.fill();
-                }
+                // 平滑起伏的筆刷輪廓：低頻正弦疊加（像一筆帶過的油彩邊），不再有逐行鋸齒
+                const ph1 = Math.random() * 6.28, ph2 = Math.random() * 6.28, ph3 = Math.random() * 6.28;
+                const edgeAt = (y, side) => {
+                    const t = y / size;
+                    const wave = Math.sin(t * 7.0 + ph1 + side * 1.7) * 2.6 + Math.sin(t * 15.0 + ph2 + side) * 1.2;
+                    const tip = t < 0.12 ? Math.pow((0.12 - t) / 0.12, 1.6) * size * 0.30 : 0;
+                    return size * 0.06 + wave + tip;
+                };
+                mctx.beginPath();
+                const top = size * 0.03;
+                mctx.moveTo(edgeAt(size, 0), size);
+                for (let y = size; y >= top; y -= 4) mctx.lineTo(edgeAt(y, 0), y);
+                // 花尖：柔和圓弧收尾
+                mctx.quadraticCurveTo(size * 0.5, top - size * 0.02 + Math.sin(ph3) * 2, size - edgeAt(top, 1), top);
+                for (let y = top; y <= size; y += 4) mctx.lineTo(size - edgeAt(y, 1), y);
+                mctx.closePath();
+                mctx.fill();
                 ctx.globalCompositeOperation = 'destination-in';
+                // 遮罩輕微模糊 → 邊緣是平滑的透明度漸層，而非一刀切的鋸齒
+                ctx.filter = 'blur(1.6px)';
                 ctx.drawImage(mask, 0, 0);
+                ctx.filter = 'none';
                 ctx.globalCompositeOperation = 'source-over';
             }
 
@@ -711,6 +722,11 @@
                             return mix(mix(mbHash(i), mbHash(i + vec2(1.0, 0.0)), u.x),
                                        mix(mbHash(i + vec2(0.0, 1.0)), mbHash(i + vec2(1.0, 1.0)), u.x), u.y);
                         }`)
+                    .replace('#include <alphatest_fragment>', `
+                        // 邊緣抗鋸齒：以螢幕空間導數把透明度收斂成約 1.5 像素寬的平滑過渡
+                        // （不論渲染解析度高低，花瓣輪廓都柔順，不會出現階梯狀鋸齒）
+                        diffuseColor.a = clamp((diffuseColor.a - 0.5) / max(fwidth(diffuseColor.a) * 1.5, 1e-4) + 0.5, 0.0, 1.0);
+                        #include <alphatest_fragment>`)
                     .replace('#include <opaque_fragment>', `
                         {
                             vec3 litDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
@@ -917,6 +933,22 @@
                     vec3 colB = texture2D(tDiffuse, clamp(vUv - uvJitter * 0.65, 0.001, 0.999)).rgb;
                     vec3 col = mix(colA, colB, 0.44);
 
+                    // 輕量邊緣柔化（FXAA-lite）：只在高對比邊緣與四鄰取平均，
+                    // 消除幾何輪廓的階梯，同時保留畫面其他區域的筆觸清晰度
+                    vec2 px = 1.0 / uResolution;
+                    vec3 cN = texture2D(tDiffuse, clamp(vUv + vec2(0.0, px.y), 0.001, 0.999)).rgb;
+                    vec3 cS = texture2D(tDiffuse, clamp(vUv - vec2(0.0, px.y), 0.001, 0.999)).rgb;
+                    vec3 cE = texture2D(tDiffuse, clamp(vUv + vec2(px.x, 0.0), 0.001, 0.999)).rgb;
+                    vec3 cW = texture2D(tDiffuse, clamp(vUv - vec2(px.x, 0.0), 0.001, 0.999)).rgb;
+                    vec3 lw = vec3(0.299, 0.587, 0.114);
+                    float lC = dot(col, lw);
+                    float lN = dot(cN, lw), lS = dot(cS, lw), lE = dot(cE, lw), lW = dot(cW, lw);
+                    float lMax = max(lC, max(max(lN, lS), max(lE, lW)));
+                    float lMin = min(lC, min(min(lN, lS), min(lE, lW)));
+                    float edge = smoothstep(0.05, 0.20, lMax - lMin);
+                    vec3 avg = (cN + cS + cE + cW) * 0.25;
+                    col = mix(col, mix(col, avg, 0.65), edge);
+
                     float impastoHighlight = (brushN.x * 0.5 + brushN.y * 0.7 + weaveN.x * 0.3);
                     col += vec3(impastoHighlight * 0.018);
 
@@ -1100,7 +1132,8 @@
                 emissiveIntensity: 0.26,
                 normalMap: sharedNormalMap,
                 normalScale: new THREE.Vector2(0.9, 0.9),
-                alphaTest: 0.5,
+                transparent: true,
+                alphaTest: 0.02,
                 side: THREE.DoubleSide
             });
             applyMonetBrushShader(sepalMaterial, 'sepal', 0.31, 1.0, true);
@@ -1115,7 +1148,8 @@
                     normalMap: sharedNormalMap,
                     normalScale: new THREE.Vector2(0.9, 0.9),
                     color: tone,
-                    alphaTest: 0.5,
+                    transparent: true,
+                    alphaTest: 0.02,
                     side: THREE.DoubleSide
                 });
                 applyMonetBrushShader(m, tint, idx * 1.7, 1.0, true);
@@ -1348,7 +1382,8 @@
                 normalScale: new THREE.Vector2(0.8, 0.8),
                 emissive: '#586e54',
                 emissiveIntensity: 0.34,
-                alphaTest: 0.35,
+                transparent: true,
+                alphaTest: 0.08,
                 side: THREE.DoubleSide
             });
 
@@ -1358,7 +1393,8 @@
                 normalScale: new THREE.Vector2(0.8, 0.8),
                 emissive: '#6e5c78',
                 emissiveIntensity: 0.34,
-                alphaTest: 0.35,
+                transparent: true,
+                alphaTest: 0.08,
                 side: THREE.DoubleSide
             });
 
