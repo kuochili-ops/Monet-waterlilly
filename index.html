@@ -679,13 +679,24 @@
          *  - 暗部不變黑，改以紫 / 藍紫調子塑形（莫內白花的紫色陰影）
          *  - 亮部散落天空藍反光筆點（水面天光映照）
          */
-        function applyMonetBrushShader(mat, paletteKey, seed, strength = 1.0) {
+        function applyMonetBrushShader(mat, paletteKey, seed, strength = 1.0, petalMorph = false) {
             const pal = MONET_FLOWER_PALETTES[paletteKey];
             mat.onBeforeCompile = (shader) => {
                 shader.uniforms.uShadowTint = { value: new THREE.Color(pal.shadow) };
                 shader.uniforms.uDabTint = { value: new THREE.Color(pal.dab) };
                 shader.uniforms.uSeed = { value: seed };
                 shader.uniforms.uPaint = { value: strength };
+
+                if (petalMorph) {
+                    // GPU 端花苞形 ↔ 盛開形插值（每片花瓣的 aMorph 為逐實例屬性）
+                    shader.vertexShader = shader.vertexShader
+                        .replace('#include <common>', `#include <common>
+                            attribute vec3 openPos;
+                            attribute vec3 openNormal;
+                            attribute float aMorph;`)
+                        .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normalize(mix(vec3(normal), openNormal, aMorph));`)
+                        .replace('#include <begin_vertex>', `vec3 transformed = mix(vec3(position), openPos, aMorph);`);
+                }
 
                 shader.fragmentShader = shader.fragmentShader
                     .replace('#include <common>', `#include <common>
@@ -722,7 +733,7 @@
                         }
                         #include <opaque_fragment>`);
             };
-            mat.customProgramCacheKey = () => 'monet-brush';
+            mat.customProgramCacheKey = () => petalMorph ? 'monet-brush-petal' : 'monet-brush';
         }
 
         // ============================================================================
@@ -732,7 +743,7 @@
             const geo = new THREE.PlaneGeometry(54, 54, 72, 72);
             geo.rotateX(-Math.PI / 2);
 
-            const padShadows = Array.from({ length: 24 }, () => new THREE.Vector4(999, 999, 0, 0));
+            const padShadows = Array.from({ length: 18 }, () => new THREE.Vector4(999, 999, 0, 0));
 
             waterUniforms = {
                 uTime: { value: 0 },
@@ -782,7 +793,7 @@
                 uniform vec3 uWaterBlush;
                 uniform vec3 uWaterShimmer;
                 uniform vec4 uRipples[6];
-                uniform vec4 uPadShadows[24];
+                uniform vec4 uPadShadows[18];
 
                 varying vec3 vWorldPos;
 
@@ -842,7 +853,7 @@
                     col = mix(col, willowCol, willow * 0.40);
 
                     // 蓮葉下方紫藍印象派水影（無死黑陰影）
-                    for (int i = 0; i < 24; i++) {
+                    for (int i = 0; i < 18; i++) {
                         vec4 pad = uPadShadows[i];
                         if (pad.z > 0.05) {
                             vec2 diff = (pos - (pad.xy + vec2(0.04, 0.14))) / vec2(pad.z * 1.08, pad.z * 0.76);
@@ -1024,7 +1035,7 @@
                 }
             }
 
-            // 盛開形法線
+            // 盛開形（作為自訂頂點屬性，於 GPU 上與花苞形插值）
             const openGeo = new THREE.BufferGeometry();
             openGeo.setAttribute('position', new THREE.Float32BufferAttribute(openPos, 3));
             openGeo.setIndex(indices);
@@ -1035,31 +1046,59 @@
             geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
             geo.setIndex(indices);
             geo.computeVertexNormals();
-            geo.morphAttributes.position = [openGeo.getAttribute('position')];
-            geo.morphAttributes.normal = [openGeo.getAttribute('normal')];
+            geo.setAttribute('openPos', openGeo.getAttribute('position'));
+            geo.setAttribute('openNormal', openGeo.getAttribute('normal'));
             return geo;
         }
 
-        function makePetalPivot(geo, mat, yaw, y = 0) {
-            const pivot = new THREE.Group();
-            // 關鍵修正：先繞 X 傾倒、再繞 Y 分佈，花瓣才會「徑向」向外張開
-            pivot.rotation.order = 'YXZ';
-            pivot.rotation.y = yaw;
-            pivot.position.y = y;
-            const mesh = new THREE.Mesh(geo, mat);
-            pivot.add(mesh);
-            return { pivot, mesh };
+        // 相同尺寸的花瓣幾何只建一次，所有花朵共用頂點資料
+        const petalGeoCache = new Map();
+        function getBloomPetalGeometry(...args) {
+            const key = args.join('|');
+            if (!petalGeoCache.has(key)) petalGeoCache.set(key, createBloomPetalGeometry(...args));
+            return petalGeoCache.get(key);
+        }
+
+        /**
+         * 效能核心：一整層花瓣 = 1 個 InstancedMesh = 1 次 draw call
+         * （原本每片花瓣 / 花萼 / 雄蕊各自一個 Mesh，7 朵花約 380 次 draw call → 現在約 60 次）
+         * 每片的開闔變形量放在逐實例屬性 aMorph，由頂點著色器插值花苞形 ↔ 盛開形。
+         */
+        function makeInstancedPetals(baseGeo, mat, count) {
+            const geo = new THREE.BufferGeometry();
+            for (const name of ['position', 'normal', 'uv', 'openPos', 'openNormal']) {
+                geo.setAttribute(name, baseGeo.getAttribute(name));
+            }
+            geo.setIndex(baseGeo.index);
+            const morph = new THREE.InstancedBufferAttribute(new Float32Array(count), 1);
+            morph.setUsage(THREE.DynamicDrawUsage);
+            geo.setAttribute('aMorph', morph);
+
+            const mesh = new THREE.InstancedMesh(geo, mat, count);
+            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            mesh.frustumCulled = false;
+            return { mesh, morph };
+        }
+
+        // 逐實例矩陣計算用的暫存物件（避免每幀配置記憶體）
+        const _petalDummy = new THREE.Object3D();
+        _petalDummy.rotation.order = 'YXZ'; // 先繞 X 傾倒、再繞 Y 分佈 → 花瓣徑向向外張開
+        function writePetalMatrix(inst, i, yaw, tilt, y, px = 0, pz = 0) {
+            _petalDummy.position.set(px, y, pz);
+            _petalDummy.rotation.set(tilt, yaw, 0);
+            _petalDummy.updateMatrix();
+            inst.setMatrixAt(i, _petalDummy.matrix);
         }
 
         // 莫內 Giverny 池中的 Latour-Marliac 雜交睡蓮：白、粉、玫瑰紅（色彩由筆觸貼圖決定）
         // 各層花瓣的微妙冷暖：外層偏冷紫、內層偏暖黃，呼應莫內以色溫而非明暗塑形
         const PETAL_LAYER_TONES = ['#eeebf7', '#f7f4f6', '#fdfbf6', '#fff9ea'];
-        function buildWaterLily(flowerTex, sharedNormalMap, scale = 1.0, tint = 'white', seed = 0) {
-            const root = new THREE.Group();
-            root.scale.setScalar(scale);
-            const deg = THREE.MathUtils.degToRad;
 
-            // 花萼：綠色筆觸、陰影偏藍紫，邊緣同樣是不規則筆刷收尾
+        // 同色系的材質在所有花朵間共用（減少材質切換與 uniform 上傳）
+        const flowerMatCache = new Map();
+        function getFlowerMaterials(flowerTex, sharedNormalMap, tint) {
+            if (flowerMatCache.has(tint)) return flowerMatCache.get(tint);
+
             const sepalMaterial = new THREE.MeshStandardMaterial({
                 map: flowerTex.sepal,
                 emissiveMap: flowerTex.sepal,
@@ -1071,9 +1110,8 @@
                 roughness: 0.9,
                 side: THREE.DoubleSide
             });
-            applyMonetBrushShader(sepalMaterial, 'sepal', seed + 0.31);
+            applyMonetBrushShader(sepalMaterial, 'sepal', 0.31, 1.0, true);
 
-            // 花瓣：筆觸貼圖同時作為自發光貼圖 → 柔亮的油彩感，不會被均勻自發光洗平
             const texPetal = flowerTex.petal[tint] || flowerTex.petal.white;
             const petalMaterials = PETAL_LAYER_TONES.map((tone, idx) => {
                 const m = new THREE.MeshStandardMaterial({
@@ -1088,29 +1126,42 @@
                     roughness: 0.82,
                     side: THREE.DoubleSide
                 });
-                applyMonetBrushShader(m, tint, seed + idx * 1.7);
+                applyMonetBrushShader(m, tint, idx * 1.7, 1.0, true);
                 return m;
             });
 
+            const receptacleMat = new THREE.MeshStandardMaterial({ color: '#6f8c5c', emissive: '#4b6340', emissiveIntensity: 0.4, roughness: 0.9 });
+
+            const out = { sepalMaterial, petalMaterials, receptacleMat };
+            flowerMatCache.set(tint, out);
+            return out;
+        }
+
+        const receptacleGeo = new THREE.SphereGeometry(0.07, 10, 6);
+        const centerDomeGeo = new THREE.SphereGeometry(0.065, 10, 8);
+        const stamenGeo = new THREE.CylinderGeometry(0.008, 0.012, 0.16, 5);
+        stamenGeo.translate(0, 0.08, 0);
+
+        function buildWaterLily(flowerTex, sharedNormalMap, scale = 1.0, tint = 'white', seed = 0) {
+            const root = new THREE.Group();
+            root.scale.setScalar(scale);
+            const deg = THREE.MathUtils.degToRad;
+            const { sepalMaterial, petalMaterials, receptacleMat } = getFlowerMaterials(flowerTex, sharedNormalMap, tint);
+
             // 0. 花托（讓花苞穩穩坐在水面上）
-            const receptacle = new THREE.Mesh(
-                new THREE.SphereGeometry(0.07, 12, 8),
-                new THREE.MeshStandardMaterial({ color: '#6f8c5c', emissive: '#4b6340', emissiveIntensity: 0.4, roughness: 0.9 })
-            );
+            const receptacle = new THREE.Mesh(receptacleGeo, receptacleMat);
             receptacle.scale.set(1, 0.55, 1);
             receptacle.position.y = 0.01;
             root.add(receptacle);
 
             // 1. 鼠尾草綠花萼 (4 片)：花苞時包覆最外層，由膨大、傾倒的外層花瓣推開
-            const sepalGeo = createBloomPetalGeometry(0.54, 0.28, 0.055, 0.30, 0.03);
+            const sepalInst = makeInstancedPetals(getBloomPetalGeometry(0.54, 0.28, 0.055, 0.30, 0.03), sepalMaterial, 4);
+            root.add(sepalInst.mesh);
             const sepals = [];
             for (let i = 0; i < 4; i++) {
-                const { pivot, mesh } = makePetalPivot(sepalGeo, sepalMaterial, (i / 4) * Math.PI * 2 + 0.35, 0.0);
-                root.add(pivot);
                 sepals.push({
-                    pivot,
-                    mesh,
-                    jitter: (i % 2) * 0.03,
+                    yaw: (i / 4) * Math.PI * 2 + 0.35,
+                    angle: deg(2),
                     closedAngle: deg(2),
                     openAngle: deg(98)
                 });
@@ -1126,30 +1177,35 @@
 
             const layers = [];
             layerSpecs.forEach((cfg, idx) => {
-                const geo = createBloomPetalGeometry(cfg.len, cfg.wid, cfg.rOff, cfg.bulge, cfg.curl);
-                const mat = petalMaterials[idx];
+                const geo = getBloomPetalGeometry(cfg.len, cfg.wid, cfg.rOff, cfg.bulge, cfg.curl);
+                const inst = makeInstancedPetals(geo, petalMaterials[idx], cfg.count);
+                root.add(inst.mesh);
                 const items = [];
                 for (let i = 0; i < cfg.count; i++) {
-                    const yaw = (i / cfg.count) * Math.PI * 2 + idx * 0.41;
-                    const { pivot, mesh } = makePetalPivot(geo, mat, yaw, 0.012 + idx * 0.006);
-                    root.add(pivot);
                     // 相鄰花瓣交錯舒展，避免整層同步像機械開合
                     const jitter = ((i * 7 + idx * 3) % 5) / 5 * 0.06 - 0.03;
-                    items.push({ pivot, mesh, jitter, angleVar: deg(((i * 5 + idx) % 3) * 3 - 3) });
+                    items.push({
+                        yaw: (i / cfg.count) * Math.PI * 2 + idx * 0.41 + seed * 0.37,
+                        jitter,
+                        angleVar: deg(((i * 5 + idx) % 3) * 3 - 3),
+                        unfurlP: 0,
+                        tiltP: 0
+                    });
                 }
                 layers.push({
+                    inst,
                     items,
+                    y: 0.012 + idx * 0.006,
                     closedAngle: deg(cfg.closedDeg),
                     openAngle: deg(cfg.openDeg),
                     delay: cfg.delay
                 });
             });
 
-            // 3. 中央暖金黃花蕊
+            // 3. 中央花蕊：鎘黃與朱紅點彩（每朵花各自一個材質，以便隨開花調整亮度）
             const core = new THREE.Group();
             core.position.y = 0.045;
 
-            // 花蕊：鎘黃與朱紅點彩
             const coreMat = new THREE.MeshStandardMaterial({
                 map: flowerTex.core,
                 emissiveMap: flowerTex.core,
@@ -1159,31 +1215,26 @@
                 normalScale: new THREE.Vector2(0.8, 0.8),
                 roughness: 0.75
             });
-            applyMonetBrushShader(coreMat, 'core', seed + 5.3, 0.8);
+            applyMonetBrushShader(coreMat, 'core', seed + 5.3, 0.8, false);
 
-            const centerDome = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 10), coreMat);
+            const centerDome = new THREE.Mesh(centerDomeGeo, coreMat);
             centerDome.scale.set(1, 0.75, 1);
             core.add(centerDome);
 
-            const stamenGeo = new THREE.CylinderGeometry(0.008, 0.012, 0.16, 5);
-            stamenGeo.translate(0, 0.08, 0);
-
+            // 18 支雄蕊 = 1 個 InstancedMesh
+            const stamenInst = new THREE.InstancedMesh(stamenGeo, coreMat, 18);
+            stamenInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            stamenInst.frustumCulled = false;
+            core.add(stamenInst);
             const stamens = [];
             for (let s = 0; s < 18; s++) {
                 const a = (s / 18) * Math.PI * 2;
                 const r = 0.045 + (s % 2) * 0.03;
-                const p = new THREE.Group();
-                // 與 rotation.y 同向的徑向位置，rotation.x 才會讓雄蕊向外放射
-                p.rotation.order = 'YXZ';
-                p.position.set(Math.sin(a) * r, 0.01, Math.cos(a) * r);
-                p.rotation.y = a;
-                p.add(new THREE.Mesh(stamenGeo, coreMat));
-                core.add(p);
-                stamens.push({ pivot: p, openTilt: 0.25 + (s % 3) * 0.14 });
+                stamens.push({ yaw: a, px: Math.sin(a) * r, pz: Math.cos(a) * r, openTilt: 0.25 + (s % 3) * 0.14 });
             }
 
             root.add(core);
-            return { group: root, sepals, layers, core, stamens, coreMat };
+            return { group: root, sepals, sepalInst, layers, core, stamens, stamenInst, coreMat, lastB: -1 };
         }
 
         function setLilyOpenness(lily, openness, elapsed) {
@@ -1192,19 +1243,22 @@
             // 花瓣：外層 → 內層依序舒展；闔花時沿同一路徑反向（內層先收、外層最後包回）
             const span = 0.55;
             lily.layers.forEach((layer) => {
+                const inst = layer.inst;
                 layer.items.forEach((item, i) => {
                     const raw = THREE.MathUtils.clamp((b - layer.delay - item.jitter) / span, 0.0, 1.0);
                     // 尖端先鬆開、花瓣伸直（形變領先），再向外傾倒（旋轉稍晚）
                     const unfurl = smoothstep(0.0, 0.65, raw);
                     const tilt = smoothstep(0.08, 1.0, raw);
-                    item.mesh.morphTargetInfluences[0] = unfurl;
                     item.unfurlP = unfurl;
                     item.tiltP = tilt;
+                    inst.morph.array[i] = unfurl;
 
                     const openA = layer.openAngle + item.angleVar;
                     const breathe = Math.sin(elapsed * 1.3 + lily.phase + i * 0.8) * (0.004 + 0.010 * tilt);
-                    item.pivot.rotation.x = THREE.MathUtils.lerp(layer.closedAngle, openA, tilt) + breathe;
+                    writePetalMatrix(inst.mesh, i, item.yaw, THREE.MathUtils.lerp(layer.closedAngle, openA, tilt) + breathe, layer.y);
                 });
+                inst.morph.needsUpdate = true;
+                inst.mesh.instanceMatrix.needsUpdate = true;
             });
 
             // 花萼：自己不主動張開，而是被膨大的花瓣「推開」
@@ -1212,11 +1266,12 @@
             //  - 外層花瓣向外傾倒 → 緊貼在外的花萼被一路推下，始終保持在花瓣外側
             //  - 闔花時花瓣收回，花萼隨之貼回包住花苞
             const outer = lily.layers[0].items;
-            lily.sepals.forEach(s => {
+            const sInst = lily.sepalInst;
+            lily.sepals.forEach((s, i) => {
                 if (!s.neighbors) {
                     // 找出與此花萼方位最接近的外層花瓣（它們負責推動這片花萼）
                     s.neighbors = outer
-                        .map(it => ({ it, d: Math.abs(Math.atan2(Math.sin(it.pivot.rotation.y - s.pivot.rotation.y), Math.cos(it.pivot.rotation.y - s.pivot.rotation.y))) }))
+                        .map(it => ({ it, d: Math.abs(Math.atan2(Math.sin(it.yaw - s.yaw), Math.cos(it.yaw - s.yaw))) }))
                         .sort((a, c) => a.d - c.d)
                         .slice(0, 3)
                         .map(o => o.it);
@@ -1230,17 +1285,25 @@
                 const p = Math.max(push, swell * 0.22);
                 const target = THREE.MathUtils.lerp(s.closedAngle, s.openAngle, p);
                 // 柔性延遲：被推時快速跟上，花瓣收回時花萼較慢貼回
-                const k = target > s.pivot.rotation.x ? 0.55 : 0.18;
-                s.pivot.rotation.x += (target - s.pivot.rotation.x) * k;
-                s.mesh.morphTargetInfluences[0] = Math.max(swell * 0.6, push);
+                const k = target > s.angle ? 0.55 : 0.18;
+                s.angle += (target - s.angle) * k;
+                sInst.morph.array[i] = Math.max(swell * 0.6, push);
+                writePetalMatrix(sInst.mesh, i, s.yaw, s.angle, 0.0);
             });
+            sInst.morph.needsUpdate = true;
+            sInst.mesh.instanceMatrix.needsUpdate = true;
 
-            const coreReveal = smoothstep(0.30, 0.95, b);
-            lily.core.scale.setScalar(0.35 + 0.65 * coreReveal);
-            lily.coreMat.emissiveIntensity = 0.35 + 0.45 * coreReveal;
-            lily.stamens.forEach(st => {
-                st.pivot.rotation.x = THREE.MathUtils.lerp(0.02, st.openTilt, coreReveal);
-            });
+            // 花蕊只在開闔度改變時更新
+            if (Math.abs(b - lily.lastB) > 1e-4) {
+                lily.lastB = b;
+                const coreReveal = smoothstep(0.30, 0.95, b);
+                lily.core.scale.setScalar(0.35 + 0.65 * coreReveal);
+                lily.coreMat.emissiveIntensity = 0.35 + 0.45 * coreReveal;
+                lily.stamens.forEach((st, i) => {
+                    writePetalMatrix(lily.stamenInst, i, st.yaw, THREE.MathUtils.lerp(0.02, st.openTilt, coreReveal), 0.01, st.px, st.pz);
+                });
+                lily.stamenInst.instanceMatrix.needsUpdate = true;
+            }
         }
 
         function populateMonetPond(sharedNormalMap) {
@@ -1320,7 +1383,7 @@
                     wobble: 0
                 });
 
-                if (idx < 24) {
+                if (idx < 18) {
                     waterUniforms.uPadShadows.value[idx].set(item.x, item.z, item.r, 1.0);
                 }
             });
@@ -1388,17 +1451,29 @@
         // ============================================================================
         function getTargetPixelRatio() {
             const dpr = window.devicePixelRatio || 1;
-            return state.perfMode === 'smooth' ? Math.min(dpr, 1.25) : Math.min(dpr, 1.85);
+            const cap = state.perfMode === 'smooth' ? Math.min(dpr, 1.25) : Math.min(dpr, 1.85);
+            // 乘上自適應解析度係數（油畫筆觸本就柔和，略降解析度幾乎看不出差異）
+            const scale = (typeof perfMon !== 'undefined') ? perfMon.scale : 1.0;
+            return Math.max(0.6, cap * scale);
+        }
+
+        function applyPixelRatio() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const pr = getTargetPixelRatio();
+            renderer.setPixelRatio(pr);
+            renderer.setSize(w, h);
+            composer.setPixelRatio(pr);
+            composer.setSize(w, h);
+            painterlyPass.uniforms.uResolution.value.set(w * pr, h * pr);
         }
 
         function applyPerformanceMode(mode) {
             state.perfMode = mode;
-            const pr = getTargetPixelRatio();
-            renderer.setPixelRatio(pr);
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            composer.setPixelRatio(pr);
-            composer.setSize(window.innerWidth, window.innerHeight);
-            painterlyPass.uniforms.uResolution.value.set(window.innerWidth * pr, window.innerHeight * pr);
+            perfMon.scale = 1.0;
+            perfMon.acc = 0;
+            perfMon.frames = 0;
+            applyPixelRatio();
 
             document.querySelectorAll('.perf-btn').forEach(btn => {
                 const active = btn.dataset.perf === mode;
@@ -1667,38 +1742,64 @@
             });
 
             window.addEventListener('resize', () => {
-                const w = window.innerWidth;
-                const h = window.innerHeight;
-                const pr = getTargetPixelRatio();
-                camera.aspect = w / h;
+                camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
-                renderer.setPixelRatio(pr);
-                renderer.setSize(w, h);
-                composer.setPixelRatio(pr);
-                composer.setSize(w, h);
-                painterlyPass.uniforms.uResolution.value.set(w * pr, h * pr);
+                applyPixelRatio();
             });
         }
 
         // ============================================================================
         // 11. 主渲染迴圈
         // ============================================================================
+        // 只在文字真的改變、且設定面板開啟時才寫入 DOM
+        // （Tailwind CDN 會監看 DOM 變動；每幀改字會讓它每秒重掃 60 次，是卡頓主因之一）
+        const uiCache = { cycle: '', pct: '', slider: -1 };
+        let cycleInfoEl, pctEl, sliderEl;
+        function setText(el, key, text) {
+            if (uiCache[key] !== text) { uiCache[key] = text; el.textContent = text; }
+        }
+
+        // 自適應解析度：依實際幀時間自動升降像素比，維持流暢
+        const perfMon = { acc: 0, frames: 0, scale: 1.0 };
+        function adaptResolution(delta) {
+            perfMon.acc += delta;
+            perfMon.frames++;
+            if (perfMon.acc < 1.5) return;
+            const avgMs = (perfMon.acc / perfMon.frames) * 1000;
+            perfMon.acc = 0;
+            perfMon.frames = 0;
+            let next = perfMon.scale;
+            if (avgMs > 21) next = Math.max(0.55, perfMon.scale - 0.12);       // 低於約 48fps → 降解析度
+            else if (avgMs < 15.5) next = Math.min(1.0, perfMon.scale + 0.06); // 穩定 60fps → 慢慢回升
+            if (Math.abs(next - perfMon.scale) > 0.001) {
+                perfMon.scale = next;
+                applyPixelRatio();
+            }
+        }
+
         function animate() {
             requestAnimationFrame(animate);
             const delta = Math.min(clock.getDelta(), 0.1);
             const elapsed = clock.getElapsedTime();
 
             waterUniforms.uTime.value = elapsed;
+            if (document.hidden) return;
+            adaptResolution(delta);
+
+            if (!cycleInfoEl) {
+                cycleInfoEl = document.getElementById('cycle-info-label');
+                pctEl = document.getElementById('openness-pct-label');
+                sliderEl = document.getElementById('manual-openness-slider');
+            }
+            const uiOn = state.drawerOpen;
 
             // 1. 計算主開闔度
             let masterOpenness = 0.0;
-            const cycleInfoEl = document.getElementById('cycle-info-label');
-            const pctEl = document.getElementById('openness-pct-label');
-            const sliderEl = document.getElementById('manual-openness-slider');
+            let cycleText = '';
 
             if (state.manualOpenness !== null) {
                 masterOpenness = state.manualOpenness;
-                cycleInfoEl.textContent = '手動檢視中';
+                cycleText = '手動檢視中';
             } else if (state.timeMode === 'minute') {
                 state.minuteCycleElapsed = (state.minuteCycleElapsed + delta) % 60.0;
                 const sec = state.minuteCycleElapsed;
@@ -1708,9 +1809,7 @@
                 if (sec < 24.0) phaseStr = '晨間綻放';
                 else if (sec < 38.0) phaseStr = '午間盛開';
                 else if (sec < 56.0) phaseStr = '午後闔起';
-
-                cycleInfoEl.textContent = `${String(Math.floor(sec)).padStart(2, '0')}s / 60s · ${phaseStr}`;
-                sliderEl.value = Math.round(masterOpenness * 100);
+                cycleText = `${String(Math.floor(sec)).padStart(2, '0')}s / 60s · ${phaseStr}`;
             } else {
                 const now = new Date();
                 const eqHour = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
@@ -1720,17 +1819,28 @@
                 if (eqHour >= 6.5 && eqHour < 11.0) phaseStr = '晨間綻放';
                 else if (eqHour >= 11.0 && eqHour < 14.0) phaseStr = '午間盛開';
                 else if (eqHour >= 14.0 && eqHour < 16.5) phaseStr = '午後闔起';
-
-                cycleInfoEl.textContent = `即時同步 · ${phaseStr}`;
-                sliderEl.value = Math.round(masterOpenness * 100);
+                cycleText = `即時同步 · ${phaseStr}`;
             }
 
-            const pct = Math.round(masterOpenness * 100);
-            let stateWord = '盛開';
-            if (pct <= 8) stateWord = '花苞';
-            else if (pct < 45) stateWord = '初綻';
-            else if (pct < 85) stateWord = '半開';
-            pctEl.textContent = `${pct}% (${stateWord})`;
+            if (uiOn) {
+                const pct = Math.round(masterOpenness * 100);
+                let stateWord = '盛開';
+                if (pct <= 8) stateWord = '花苞';
+                else if (pct < 45) stateWord = '初綻';
+                else if (pct < 85) stateWord = '半開';
+                setText(cycleInfoEl, 'cycle', cycleText);
+                setText(pctEl, 'pct', `${pct}% (${stateWord})`);
+                if (state.manualOpenness === null && uiCache.slider !== pct) {
+                    uiCache.slider = pct;
+                    sliderEl.value = pct;
+                }
+            }
+
+            // 即時模式：每幀只取一次時間
+            const nowHour = state.timeMode === 'realtime' ? (() => {
+                const n = new Date();
+                return n.getHours() + n.getMinutes() / 60 + n.getSeconds() / 3600;
+            })() : 0;
 
             // 2. 多視角自動運鏡巡禮 (自適應直式手機與橫式電視視距)
             state.userIdleTimer += delta;
@@ -1771,7 +1881,7 @@
                 pad.mesh.position.set(pad.baseX + dx, 0.01 + dy, pad.baseZ + dz);
                 pad.mesh.rotation.z = Math.sin(elapsed * 8.5) * pad.wobble * 0.10 + Math.sin(elapsed * 0.85 + pad.phase) * 0.010;
 
-                if (idx < 24) {
+                if (idx < 18) {
                     waterUniforms.uPadShadows.value[idx].set(pad.mesh.position.x, pad.mesh.position.z, pad.radius, 1.0);
                 }
             });
@@ -1787,9 +1897,7 @@
                         const shiftedSec = state.minuteCycleElapsed + lily.secShift * 0.45;
                         localOpenness = getMinuteCycleOpenness(shiftedSec);
                     } else {
-                        const now = new Date();
-                        const eqHour = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600 + lily.hourShift;
-                        localOpenness = getRealtimeOpenness(eqHour);
+                        localOpenness = getRealtimeOpenness(nowHour + lily.hourShift);
                     }
                 }
                 localOpenness = Math.min(1.0, localOpenness + lily.tapPulse);
